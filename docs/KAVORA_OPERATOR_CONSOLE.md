@@ -20,7 +20,7 @@ This document records the current operator-facing console structure and distingu
 | Fixture Grid | Ordered fixture selection, layout setup, Z layers, zoom |
 | Programmer | Multi-fixture attribute editing using supported patched attributes |
 | Presets | Persistent Dimmer, Position, Color, Beam, Focus and All attribute pools; store, update, apply to selected fixtures and delete |
-| Sequences | Create sequences, record cues, edit cue names/fades, delete cues while stopped, and sequence transport |
+| Sequences | Create sequences, record cues, edit cue names/fades/delays, delete cues while stopped, and sequence transport |
 | Scenes | Record, recall and delete scene objects |
 | Effects | Create and stop supported simulator effects |
 | DMX Output | Inspect the current universe/channel output values |
@@ -38,10 +38,10 @@ This document records the current operator-facing console structure and distingu
 This is an actively developed console foundation, not a finished replacement for a commercial lighting desk.
 
 - Output is still simulator-only; no Art-Net, sACN, or USB DMX transmission is enabled.
-- Executor assignments remain browser-local and currently support eight slots on one page. Sequence slots have independent faders; scene slots do not yet have faders. Flash/Temp/Release, executor pages, and server-side assignment storage are not implemented. Sequence fader levels are currently in-memory server state and reset after a server restart.
-- Programmer controls are currently slider-based. Full encoder banks, active/inactive layers, blind/preview, and programmer parts are not implemented.
-- Preset pools now store absolute attribute values and apply them to compatible selected fixtures. Recipe/reference presets, preset references inside cues, per-fixture recipe transforms and preset playback faders remain future work.
-- Executor assignments remain browser-local and are not shared as part of the show. The four pages are local operator banks, not server-side executor layouts. Sequence fader levels are held in server memory and restored from browser preferences when the bank loads; scene executors do not yet have independent faders. Temp, Release, crossfade and independent instances of the same sequence are not implemented.
+- The playback dock has 32 browser-local executor slots across four pages. Sequence slots support GO/BACK/PAUSE/RESUME/STOP, independent 0–100% faders and momentary FLASH. Scene slots recall scenes but do not yet have independent faders. Temp/Release, crossfade, server-side layouts and independent instances of the same sequence are not implemented.
+- Programmer attributes have numeric encoder-style entry, increment/decrement nudges and a continuous slider. Active/inactive value state, Off, Blind, Preview, programmer parts and full encoder banks remain future work.
+- Preset pools store absolute attribute values and apply compatible semantic attributes to selected fixtures. Recipe/reference presets, preset references inside cues, per-fixture transforms and preset playback faders remain future work.
+- Executor assignments, page selection and fader positions remain browser-local, not shared as part of the show. Fader positions are restored from browser preferences when the playback dock mounts or a sequence is assigned; server-side fader state is in-memory. The UI prevents assigning the same sequence twice. Temp, Release, crossfade and server-side executor layouts are not implemented.
 - The fixture profile editor currently supports manually defined channel maps; it is not yet a comprehensive manufacturer fixture library.
 
 ## Verification
