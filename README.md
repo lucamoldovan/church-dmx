@@ -12,14 +12,21 @@ A local-first, browser-operated DMX lighting controller for church production.
 - Multiple universes and a 512-slot-per-universe live monitor
 - Per-channel live faders, grand master (scales dimmer and RGBW output) and software blackout (zeros light output while preserving movement/control channels)
 - Scene recording, timed recall and scene deletion
-- Continuous channel fades for dimmer, RGBW, pan and tilt; discrete channels switch at the end of the fade
-- Patch export/import as versioned JSON
+- Owner-aware live attribute layers: fixture baseline, scene playback, programmer and effects
+- Programmer Clear reveals the underlying playback instead of stopping it
+- HTP intensity and LTP color/position resolution, plus Replace/Add/Multiply layer primitives
+- Deterministic effect generators: sine, triangle, saw, square, step and seeded random
+- Effect phase spread across ordered fixtures, quick templates and live start/stop controls
+- A 30 Hz monotonic simulator frame loop that evaluates effects and submits complete 512-slot universe frames
+- Versioned SQLite migrations that preserve existing prototype data
+- Atomic patch import: full-batch validation and transaction rollback on any conflict
 - REST API and WebSocket event stream
+- Separate Sunday Mode and advanced Show Builder workspaces over the same engine
 - Loopback-only API binding by default; request body limit and no permissive CORS
 
 ## Important hardware status
 
-**The current output transport is still the simulator.** The app does not yet transmit DMX over USB, Art-Net or sACN. Do not treat the interface as a live lighting console until a real output driver has been implemented and tested with the exact interface model.
+**The current output transport is still the simulator.** A fixed-cadence frame loop now evaluates the live layers and feeds a simulator output adapter, but the app does not yet transmit DMX over USB, Art-Net or sACN. Do not treat the interface as a live lighting console until a real output driver has been implemented and tested with the exact interface model and fixtures.
 
 USB-DMX adapters do not share one universal protocol. ENTTEC Open DMX USB and DMX USB Pro use different output mechanisms. The USB Pro uses its documented serial packet protocol; Open DMX USB output timing is handled differently. Identify the exact model before selecting or enabling a driver.
 
@@ -54,10 +61,13 @@ Use **Export patch** to save fixture definitions and channel values as a JSON fi
 - USB DMX output (requires exact adapter identification and testing)
 - Art-Net and sACN output
 - Fixture group management
-- Dedicated playback executor / cue stacks
-- Full show-file import/export including scene contents
+- Reusable fixture personalities/profiles and full channel-function ranges
+- Fixture groups and reusable attribute presets
+- Cue lists/sequences, tracking, GO/BACK/PAUSE/STOP and configurable executors
+- Persistent effect definitions and show-file import/export including scene/cue/effect content
 - Backup/restore UI and deeper hardware diagnostics
-- Visualizer and effects generator (intentionally out of scope for now)
+- USB DMX output, Art-Net and sACN transports
+- Visualizer (intentionally out of scope for now)
 
 ## Safety
 
