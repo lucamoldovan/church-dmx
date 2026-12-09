@@ -154,7 +154,7 @@ struct OwnedLayer {
 /// An owner is typically a programmer session, playback instance, preset fader
 /// or effect instance. Updating an owner replaces its contribution for that
 /// attribute; clearing/releasing an owner removes only its own contributions.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct LayerStore {
     by_attribute: HashMap<AttributeKey, Vec<OwnedLayer>>,
 }
@@ -175,6 +175,20 @@ impl LayerStore {
             layers.push(OwnedLayer { owner_id, contribution });
         }
         Ok(())
+    }
+
+    /// Remove every live layer belonging to a fixture being unpatched.
+    pub fn remove_fixture(&mut self, fixture_id: &str) -> usize {
+        let mut removed = 0;
+        self.by_attribute.retain(|key, layers| {
+            if key.fixture_id == fixture_id {
+                removed += layers.len();
+                false
+            } else {
+                !layers.is_empty()
+            }
+        });
+        removed
     }
 
     /// Remove one owner's values from every fixture attribute it controls.
