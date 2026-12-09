@@ -122,3 +122,14 @@ export interface ShowFile {
 
 
 export interface GridPosition { fixture_id: string; x: number; y: number; z: number; }
+
+
+export type PresetFamily = "dimmer" | "position" | "color" | "beam" | "focus" | "all";
+export interface Preset {
+  id: string;
+  name: string;
+  family: PresetFamily;
+  created_at: string;
+  updated_at: string;
+  values: Record<string, Record<string, number>>;
+}
