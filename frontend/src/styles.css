@@ -418,3 +418,61 @@ button:disabled{cursor:not-allowed;opacity:.42}
 .console-content .desk-fixture-table{overflow-x:auto}
 .console-content .desk-fixture-channel-bank{min-width:0}
 @media(max-width:1050px){.console-content{grid-template-columns:minmax(0,1fr)}.console-content>.sunday-workspace{grid-template-columns:minmax(0,1fr)}.console-content>.sunday-workspace>.sunday-looks,.console-content>.sunday-workspace>.sunday-sequence-panel{grid-column:1}.console-content>#selection-grid-panel,.console-content>#programmer-panel,.console-content>#sequences-panel,.console-content>#scenes-panel,.console-content>#groups-panel,.console-content>#effects-panel{grid-column:1}}
+
+
+/* Dedicated operator workspaces: navigation changes the active console context,
+   rather than scrolling a long dashboard of unrelated panels. */
+.console-content.console-view-live,
+.console-content.console-view-desk,
+.console-content.console-view-patch,
+.console-content.console-view-grid,
+.console-content.console-view-programmer,
+.console-content.console-view-cues,
+.console-content.console-view-looks,
+.console-content.console-view-effects,
+.console-content.console-view-dmx{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-flow:row;align-content:start;align-items:start;gap:8px}
+.console-content.console-view-live>:not(.simple-desk):not(#sequences-panel):not(#scenes-panel):not(.command-console){display:none!important}
+.console-content.console-view-desk>:not(.simple-desk):not(.command-console){display:none!important}
+.console-content.console-view-patch>:not(#fixture-panel):not(#groups-panel):not(.command-console){display:none!important}
+.console-content.console-view-grid>:not(#selection-grid-panel):not(#groups-panel):not(.command-console){display:none!important}
+.console-content.console-view-programmer>:not(#selection-grid-panel):not(#programmer-panel):not(.command-console){display:none!important}
+.console-content.console-view-cues>:not(#sequences-panel):not(.command-console){display:none!important}
+.console-content.console-view-looks>:not(#scenes-panel):not(#groups-panel):not(.command-console){display:none!important}
+.console-content.console-view-effects>:not(#effects-panel):not(.command-console){display:none!important}
+.console-content.console-view-dmx>:not(#fixture-panel):not(.command-console){display:none!important}
+.console-content.console-view-live>.simple-desk,
+.console-content.console-view-desk>.simple-desk,
+.console-content.console-view-cues>#sequences-panel,
+.console-content.console-view-effects>#effects-panel,
+.console-content.console-view-dmx>#fixture-panel{grid-column:1/-1;width:100%}
+.console-content.console-view-live>#sequences-panel,
+.console-content.console-view-live>#scenes-panel,
+.console-content.console-view-patch>#fixture-panel,
+.console-content.console-view-patch>#groups-panel,
+.console-content.console-view-grid>#selection-grid-panel,
+.console-content.console-view-grid>#groups-panel,
+.console-content.console-view-programmer>#selection-grid-panel,
+.console-content.console-view-programmer>#programmer-panel,
+.console-content.console-view-looks>#scenes-panel,
+.console-content.console-view-looks>#groups-panel{min-width:0;width:100%}
+.console-content.console-view-live>#sequences-panel,
+.console-content.console-view-live>#scenes-panel{min-height:300px}
+.console-content.console-view-live .sunday-workspace{display:none!important}
+.console-content.console-view-live .simple-desk .desk-toolbar{position:sticky;top:0;z-index:2}
+.console-content.console-view-patch>#fixture-panel{grid-column:1/-1}
+.console-content.console-view-grid>#selection-grid-panel{grid-column:1/-1}
+.console-content.console-view-programmer>#selection-grid-panel{grid-column:1/-1}
+.console-content.console-view-looks>#scenes-panel{grid-column:1/-1}
+.console-content.console-view-dmx>#fixture-panel{grid-column:1/-1}
+.console-nav-button{height:55px}
+.console-nav-button span{font-size:7px;letter-spacing:.35px}
+.console-nav-rail{width:72px;flex-basis:72px}
+.console-nav-button.active{background:#242a30}
+.console-topbar{position:sticky;top:0;z-index:6}
+.console-content .panel{min-width:0}
+.console-content .panel-header{align-items:center}
+@media(max-width:1050px){
+ .console-content.console-view-live,.console-content.console-view-desk,.console-content.console-view-patch,.console-content.console-view-grid,.console-content.console-view-programmer,.console-content.console-view-cues,.console-content.console-view-looks,.console-content.console-view-effects,.console-content.console-view-dmx{grid-template-columns:minmax(0,1fr)}
+ .console-content.console-view-live>#sequences-panel,.console-content.console-view-live>#scenes-panel,.console-content.console-view-patch>#groups-panel,.console-content.console-view-grid>#groups-panel,.console-content.console-view-looks>#groups-panel{grid-column:1}
+ .console-nav-rail{width:60px;flex-basis:60px}
+}
