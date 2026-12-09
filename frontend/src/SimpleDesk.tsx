@@ -41,6 +41,7 @@ export function SimpleDesk({
   const [message, setMessage] = useState("READY · DIRECT CHANNEL CONTROL");
 
   const availableUniverses = useMemo(() => [...new Set(fixtures.map(f => f.universe))].sort((a,b) => a-b), [fixtures]);
+  const activeUniverse = availableUniverses.includes(universe) ? universe : (availableUniverses[0] ?? 1);
   const selectedFixtures = useMemo(() => {
     const ids = new Set(selectedIds);
     return fixtures.filter(f => ids.has(f.id));
@@ -56,14 +57,14 @@ export function SimpleDesk({
     const first = page * PAGE_SIZE + 1;
     const last = first + PAGE_SIZE - 1;
     const result: DeskChannel[] = [];
-    fixtures.filter(f => f.universe === universe).forEach(fixture => {
+    fixtures.filter(f => f.universe === activeUniverse).forEach(fixture => {
       fixture.channels.forEach((channel, channelIndex) => {
         const address = fixture.address + channelIndex;
         if (address >= first && address <= last) result.push({ fixture, channelIndex, address, name: channel.name, value: channel.value });
       });
     });
     return result.sort((a,b) => a.address - b.address);
-  }, [fixtures, page, universe]);
+  }, [fixtures, page, activeUniverse]);
 
   async function setValue(item: DeskChannel, value: number) {
     setMessage(`SENDING · U${item.fixture.universe} / ${item.address} · ${value}`);
@@ -100,7 +101,7 @@ export function SimpleDesk({
   }
 
   const pageCount = Math.max(1, Math.ceil(512 / PAGE_SIZE));
-  const universeValues = universes.find(u => u.universe === universe)?.values ?? [];
+  const universeValues = universes.find(u => u.universe === activeUniverse)?.values ?? [];
 
   return (
     <section className="panel simple-desk" id="simple-desk-panel">
@@ -153,7 +154,7 @@ export function SimpleDesk({
       ) : (
         <>
           <div className="desk-channel-toolbar">
-            <label>UNIVERSE <select value={universe} onChange={e => { setUniverse(Number(e.target.value)); setPage(0); }}>{availableUniverses.map(u => <option key={u} value={u}>{u}</option>)}</select></label>
+            <label>UNIVERSE <select value={activeUniverse} onChange={e => { setUniverse(Number(e.target.value)); setPage(0); }}>{availableUniverses.map(u => <option key={u} value={u}>{u}</option>)}</select></label>
             <button className="secondary-button" disabled={page === 0} onClick={() => setPage(p => Math.max(0,p-1))}><ChevronLeft size={14}/> PREVIOUS</button>
             <strong>PAGE {page + 1} / {pageCount} · CH {page * PAGE_SIZE + 1}–{(page + 1) * PAGE_SIZE}</strong>
             <button className="secondary-button" disabled={page >= pageCount - 1} onClick={() => setPage(p => Math.min(pageCount - 1,p+1))}>NEXT <ChevronRight size={14}/></button>
