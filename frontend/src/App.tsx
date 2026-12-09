@@ -4,7 +4,7 @@ import {
   Power, Radio, RefreshCw, Save, SlidersHorizontal, Trash2, Upload, Zap, X
 } from "lucide-react";
 import { api } from "./api";
-import type { EffectSummary, EffectWaveform, EngineStatus, Fixture, FixtureChannel, Scene, UniverseSnapshot } from "./types";
+import type { EffectSummary, EffectWaveform, EngineStatus, Fixture, FixtureChannel, FixtureGroup, Scene, UniverseSnapshot } from "./types";
 
 type ChannelAttribute = FixtureChannel["attribute"];
 type FixtureDraft = Omit<Fixture, "id"> & { id?: string };
@@ -76,19 +76,24 @@ function App() {
   const [effectAttribute, setEffectAttribute] = useState<ChannelAttribute>("dimmer");
   const [effectSpeed, setEffectSpeed] = useState(0.5);
   const [effectSize, setEffectSize] = useState(0.5);
+  const [groups, setGroups] = useState<FixtureGroup[]>([]);
+  const [groupName, setGroupName] = useState("");
+  const [groupFixtureIds, setGroupFixtureIds] = useState<string[]>([]);
+  const [effectGroupId, setEffectGroupId] = useState("all");
 
   const selected = useMemo(() => fixtures.find(f => f.id === selectedId) ?? fixtures[0], [fixtures, selectedId]);
 
   const refresh = useCallback(async () => {
     try {
-      const [nextStatus, nextFixtures, nextScenes, nextUniverses, nextEffects] = await Promise.all([
-        api.status(), api.fixtures(), api.scenes(), api.universes(), api.effects()
+      const [nextStatus, nextFixtures, nextScenes, nextUniverses, nextEffects, nextGroups] = await Promise.all([
+        api.status(), api.fixtures(), api.scenes(), api.universes(), api.effects(), api.groups()
       ]);
       setStatus(nextStatus);
       setFixtures(nextFixtures);
       setScenes(nextScenes);
       setUniverses(nextUniverses);
       setEffects(nextEffects);
+      setGroups(nextGroups);
       setMaster(Math.round(nextStatus.master * 100));
       setSelectedId(current => nextFixtures.some(f => f.id === current) ? current : (nextFixtures[0]?.id ?? ""));
       setError("");
@@ -207,8 +212,19 @@ function App() {
     await run(async () => { await api.recordScene(sceneName.trim()); setSceneName(""); });
   }
 
+  async function createGroup() {
+    if (!groupName.trim() || groupFixtureIds.length === 0) return;
+    await run(async () => {
+      await api.createGroup(groupName.trim(), groupFixtureIds);
+      setGroupName("");
+      setGroupFixtureIds([]);
+    });
+  }
+
   async function startEffect() {
-    const targets = fixtures.filter(fixture => fixture.channels.some(channel => channel.attribute === effectAttribute)).map(fixture => fixture.id);
+    const selectedGroup = groups.find(group => group.id === effectGroupId);
+    const candidateIds = selectedGroup ? selectedGroup.fixture_ids : fixtures.map(fixture => fixture.id);
+    const targets = candidateIds.filter(id => fixtures.some(fixture => fixture.id === id && fixture.channels.some(channel => channel.attribute === effectAttribute)));
     if (!targets.length) {
       setError(`No patched fixtures expose the ${effectAttribute} attribute.`);
       return;
@@ -390,6 +406,13 @@ function App() {
             <div className="record-row"><input value={sceneName} onChange={e => setSceneName(e.target.value)} placeholder="Name this lighting look…" maxLength={64}/><button className="primary-button" disabled={busy || !sceneName.trim() || fixtures.length === 0} onClick={() => void recordScene()}><Save size={16}/> Record scene</button></div>
             {scenes.length === 0 ? <div className="empty-state compact">No scenes recorded. Set your fixture values and save your first look.</div> : <div className="scene-grid">{scenes.map(scene => <div className="scene-card" key={scene.id}><div className="scene-symbol"><Zap size={18}/></div><div className="scene-info"><strong>{scene.name}</strong><small>{new Date(scene.created_at).toLocaleString()}</small></div><button className="recall-button" disabled={busy} onClick={() => void run(() => api.recallScene(scene.id, fade))}>GO <span>→</span></button><button className="icon-button danger" title="Delete scene" onClick={() => { if (window.confirm(`Delete scene ${scene.name}?`)) void run(() => api.deleteScene(scene.id)); }}><Trash2 size={14}/></button></div>)}</div>}
           </section>
+          <section className="panel" id="groups-panel">
+            <div className="panel-header"><div><span className="eyebrow">FIXTURE SELECTION</span><h3>Groups</h3></div><span className="eyebrow">{groups.length} SAVED</span></div>
+            <div className="record-row"><input value={groupName} onChange={e => setGroupName(e.target.value)} placeholder="New group name…" maxLength={64}/><button className="primary-button" disabled={busy || !groupName.trim() || groupFixtureIds.length === 0} onClick={() => void createGroup()}><Plus size={15}/> Save group</button></div>
+            <div className="group-pick-list">{fixtures.map(fixture => <label key={fixture.id} className="group-pick"><input type="checkbox" checked={groupFixtureIds.includes(fixture.id)} onChange={e => setGroupFixtureIds(current => e.target.checked ? [...current, fixture.id] : current.filter(id => id !== fixture.id))}/><span>{fixture.name}</span><small>U{fixture.universe} · {fixture.channels.length} ch</small></label>)}</div>
+            {groups.length > 0 && <div className="scene-grid">{groups.map(group => <div className="scene-card" key={group.id}><div className="scene-symbol"><Lightbulb size={18}/></div><div className="scene-info"><strong>{group.name}</strong><small>{group.fixture_ids.length} fixtures</small></div><button className="icon-button danger" title="Delete group" onClick={() => { if (window.confirm(`Delete group ${group.name}?`)) void run(() => api.deleteGroup(group.id)); }}><Trash2 size={14}/></button></div>)}</div>}
+          </section>
+
           <section className="panel" id="effects-panel">
             <div className="panel-header"><div><span className="eyebrow">LIVE BUSKING</span><h3>Effects rack</h3></div><span className="eyebrow">{effects.length} RUNNING</span></div>
             <div className="header-actions" style={{ marginBottom: 14 }}>
@@ -398,6 +421,7 @@ function App() {
               <button className="secondary-button" onClick={() => { setEffectWaveform("triangle"); setEffectAttribute("dimmer"); setEffectSpeed(0.5); setEffectSize(0.65); }}>Wave chase</button>
             </div>
             <div className="field-grid">
+              <label className="field"><span>Target group</span><select value={effectGroupId} onChange={e => setEffectGroupId(e.target.value)}><option value="all">All matching fixtures</option>{groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
               <label className="field"><span>Waveform</span><select value={effectWaveform} onChange={e => setEffectWaveform(e.target.value as EffectWaveform)}>{(["sine", "triangle", "saw", "square", "step", "random"] as EffectWaveform[]).map(w => <option key={w} value={w}>{w[0].toUpperCase() + w.slice(1)}</option>)}</select></label>
               <label className="field"><span>Attribute</span><select value={effectAttribute} onChange={e => setEffectAttribute(e.target.value as ChannelAttribute)}>{(["dimmer", "red", "green", "blue", "white", "pan", "tilt"] as ChannelAttribute[]).map(a => <option key={a} value={a}>{a[0].toUpperCase() + a.slice(1)}</option>)}</select></label>
               <label className="field"><span>Speed (Hz)</span><input type="number" min="0.01" max="20" step="0.05" value={effectSpeed} onChange={e => setEffectSpeed(Math.max(0.01, Math.min(20, Number(e.target.value))))}/></label>
