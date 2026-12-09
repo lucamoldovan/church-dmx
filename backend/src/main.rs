@@ -394,6 +394,9 @@ async fn import_show(
     Json(show): Json<ShowFile>,
 ) -> Result<Json<EngineStatus>, ApiError> {
     let _sequence_guard = state.sequence_ops.lock().await;
+    if !state.engine.read().await.sequence_positions.is_empty() {
+        return Err(ApiError::bad_request("Stop active sequences before importing a show"));
+    }
     validate_show_file(&show)?;
     let mut engine = state.engine.write().await;
     store::replace_show(&state.pool, &show).await.map_err(ApiError::internal)?;
