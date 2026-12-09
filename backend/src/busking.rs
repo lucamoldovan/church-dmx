@@ -198,7 +198,6 @@ impl LayerStore {
     /// Remove one owner's values from every fixture attribute it controls.
     /// Returns the number of attribute contributions removed.
     pub fn remove_owner(&mut self, owner_id: &str) -> usize {
-        self.owner_levels.remove(owner_id);
         let mut removed = 0;
         self.by_attribute.retain(|_, layers| {
             let before = layers.len();
@@ -218,6 +217,10 @@ impl LayerStore {
 
     pub fn owner_level(&self, owner_id: &str) -> u8 {
         self.owner_levels.get(owner_id).copied().unwrap_or(255)
+    }
+
+    pub fn clear_owner_level(&mut self, owner_id: &str) {
+        self.owner_levels.remove(owner_id);
     }
 
     /// Remove one owner's value from one fixture attribute only.
@@ -280,13 +283,15 @@ mod tests {
     }
 
     #[test]
-    fn clearing_an_owner_also_clears_its_fader_level() {
+    fn stopping_an_owner_keeps_its_fader_setting_for_the_next_go() {
         let mut store = LayerStore::default();
         let key = AttributeKey::new("front", "dimmer");
         store.upsert(key.clone(), "executor:101", layer(LayerSource::Playback, 30, 1, BlendMode::Replace, 200)).unwrap();
         store.set_owner_level("executor:101", 64);
         assert_eq!(store.resolve(&key, AttributeBehavior::HighestTakesPrecedence), Some(50));
         store.remove_owner("executor:101");
+        assert_eq!(store.owner_level("executor:101"), 64);
+        store.clear_owner_level("executor:101");
         assert_eq!(store.owner_level("executor:101"), 255);
     }
 
