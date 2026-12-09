@@ -1,4 +1,4 @@
-use crate::model::{Fixture, FixtureGroup, SceneRecord, SceneSummary};
+use crate::model::{CueRecord, CueSequence, CueSequenceSummary, CueSummary, Fixture, FixtureGroup, SceneRecord, SceneSummary};
 use anyhow::Context;
 use sqlx::{sqlite::{SqliteConnectOptions, SqlitePoolOptions}, Row, SqlitePool};
 use std::str::FromStr;
@@ -43,7 +43,17 @@ pub async fn initialize(pool: &SqlitePool) -> anyhow::Result<()> {
         tx.commit().await?;
         version = 3;
     }
-    if version > 3 {
+    if version < 4 {
+        let mut tx = pool.begin().await?;
+        sqlx::query("CREATE TABLE IF NOT EXISTS cue_sequences (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)").execute(&mut *tx).await?;
+        sqlx::query("CREATE TABLE IF NOT EXISTS cues (id TEXT PRIMARY KEY, sequence_id TEXT NOT NULL, cue_number INTEGER NOT NULL, name TEXT NOT NULL, fade_seconds REAL NOT NULL, created_at TEXT NOT NULL, values_json TEXT NOT NULL, UNIQUE(sequence_id,cue_number))").execute(&mut *tx).await?;
+        sqlx::query("CREATE INDEX IF NOT EXISTS idx_cues_sequence_number ON cues(sequence_id,cue_number)").execute(&mut *tx).await?;
+        sqlx::query("INSERT OR IGNORE INTO schema_migrations(version) VALUES (4)").execute(&mut *tx).await?;
+        sqlx::query("PRAGMA user_version = 4").execute(&mut *tx).await?;
+        tx.commit().await?;
+        version = 4;
+    }
+    if version > 4 {
         anyhow::bail!("Database schema version {} is newer than this server supports", version);
     }
     Ok(())
@@ -151,6 +161,77 @@ pub async fn delete_group(pool: &SqlitePool, id: &str) -> anyhow::Result<bool> {
     Ok(result.rows_affected() > 0)
 }
 
+pub async fn list_sequences(pool: &SqlitePool) -> anyhow::Result<Vec<CueSequenceSummary>> {
+    let rows = sqlx::query("SELECT s.id,s.name,s.created_at,s.updated_at,COUNT(c.id) AS cue_count FROM cue_sequences s LEFT JOIN cues c ON c.sequence_id=s.id GROUP BY s.id ORDER BY s.name")
+        .fetch_all(pool).await?;
+    rows.into_iter().map(|row| Ok(CueSequenceSummary {
+        id: row.try_get("id")?,
+        name: row.try_get("name")?,
+        created_at: row.try_get("created_at")?,
+        updated_at: row.try_get("updated_at")?,
+        cue_count: row.try_get::<i64, _>("cue_count")? as usize,
+    })).collect()
+}
+
+pub async fn insert_sequence(pool: &SqlitePool, sequence: &CueSequence) -> anyhow::Result<()> {
+    sqlx::query("INSERT INTO cue_sequences (id,name,created_at,updated_at) VALUES (?,?,?,?)")
+        .bind(&sequence.id).bind(&sequence.name).bind(&sequence.created_at).bind(&sequence.updated_at)
+        .execute(pool).await?;
+    Ok(())
+}
+
+pub async fn load_sequence(pool: &SqlitePool, id: &str) -> anyhow::Result<Option<CueSequence>> {
+    let row = sqlx::query("SELECT id,name,created_at,updated_at FROM cue_sequences WHERE id=?")
+        .bind(id).fetch_optional(pool).await?;
+    row.map(|row| Ok(CueSequence {
+        id: row.try_get("id")?, name: row.try_get("name")?,
+        created_at: row.try_get("created_at")?, updated_at: row.try_get("updated_at")?,
+    })).transpose()
+}
+
+pub async fn load_cues(pool: &SqlitePool, sequence_id: &str) -> anyhow::Result<Vec<CueRecord>> {
+    let rows = sqlx::query("SELECT id,sequence_id,cue_number,name,fade_seconds,created_at,values_json FROM cues WHERE sequence_id=? ORDER BY cue_number")
+        .bind(sequence_id).fetch_all(pool).await?;
+    rows.into_iter().map(|row| {
+        let raw: String = row.try_get("values_json")?;
+        Ok(CueRecord {
+            id: row.try_get("id")?,
+            sequence_id: row.try_get("sequence_id")?,
+            cue_number: row.try_get::<i64, _>("cue_number")? as u32,
+            name: row.try_get("name")?,
+            fade_seconds: row.try_get("fade_seconds")?,
+            created_at: row.try_get("created_at")?,
+            values: serde_json::from_str(&raw).context("invalid tracked cue values JSON")?,
+        })
+    }).collect()
+}
+
+pub async fn insert_cue(pool: &SqlitePool, cue: &CueRecord) -> anyhow::Result<()> {
+    sqlx::query("INSERT INTO cues (id,sequence_id,cue_number,name,fade_seconds,created_at,values_json) VALUES (?,?,?,?,?,?,?)")
+        .bind(&cue.id).bind(&cue.sequence_id).bind(cue.cue_number as i64).bind(&cue.name)
+        .bind(cue.fade_seconds).bind(&cue.created_at).bind(serde_json::to_string(&cue.values)?)
+        .execute(pool).await?;
+    sqlx::query("UPDATE cue_sequences SET updated_at=? WHERE id=?")
+        .bind(chrono::Utc::now().to_rfc3339()).bind(&cue.sequence_id).execute(pool).await?;
+    Ok(())
+}
+
+pub async fn delete_sequence(pool: &SqlitePool, id: &str) -> anyhow::Result<bool> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM cues WHERE sequence_id=?").bind(id).execute(&mut *tx).await?;
+    let result = sqlx::query("DELETE FROM cue_sequences WHERE id=?").bind(id).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(result.rows_affected() > 0)
+}
+
+pub fn cue_summary(cue: &CueRecord) -> CueSummary {
+    CueSummary {
+        id: cue.id.clone(), sequence_id: cue.sequence_id.clone(),
+        cue_number: cue.cue_number, name: cue.name.clone(),
+        fade_seconds: cue.fade_seconds, created_at: cue.created_at.clone(),
+    }
+}
+
 pub async fn insert_scene(pool: &SqlitePool, scene: &SceneRecord) -> anyhow::Result<()> {
     sqlx::query("INSERT INTO scenes (id,name,created_at,values_json) VALUES (?,?,?,?)")
         .bind(&scene.id).bind(&scene.name).bind(&scene.created_at)
@@ -234,7 +315,7 @@ mod tests {
         .await
         .unwrap();
 
-        assert_eq!(version, 3);
+        assert_eq!(version, 4);
         assert_eq!(show_table, 1);
         assert_eq!(group_table, 1);
     }
