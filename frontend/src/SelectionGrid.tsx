@@ -36,6 +36,9 @@ export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Prop
   const [group, setGroup] = useState(1);
   const [wings, setWings] = useState(false);
   const [step, setStep] = useState(0);
+  const [editX, setEditX] = useState(0);
+  const [editY, setEditY] = useState(0);
+  const [editZ, setEditZ] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -62,6 +65,11 @@ export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Prop
   }, [visible]);
   const transformed = useMemo(() => matricksOrder(selectedIds, group, wings), [selectedIds, group, wings]);
   const activeSubselection = transformed.length ? transformed[step % transformed.length] : null;
+
+  useEffect(() => {
+    const first = selectedIds.length ? positionById.get(selectedIds[0]) : undefined;
+    if (first) { setEditX(first.x); setEditY(first.y); setEditZ(first.z); }
+  }, [selectedIds, positionById]);
 
   async function commit(next: GridPosition[]) {
     const previous = positions;
@@ -119,6 +127,24 @@ export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Prop
     void commit(next);
   }
 
+  function applyCoordinates() {
+    if (!selectedIds.length) return;
+    const first = positionById.get(selectedIds[0]);
+    if (!first) return;
+    const moving = selectedIds.filter(id => positionById.has(id));
+    const movingSet = new Set(moving);
+    const dx = editX - first.x;
+    const dy = editY - first.y;
+    const dz = editZ - first.z;
+    const targets = new Set(moving.map(id => {
+      const p = positionById.get(id)!;
+      return key(p.x + dx, p.y + dy, p.z + dz);
+    }));
+    const occupied = positions.find(p => targets.has(key(p.x, p.y, p.z)) && !movingSet.has(p.fixture_id));
+    if (occupied) { setFeedback("COORDINATE MOVE BLOCKED · TARGET CELL OCCUPIED"); return; }
+    void commit(positions.map(p => movingSet.has(p.fixture_id) ? { ...p, x: p.x + dx, y: p.y + dy, z: p.z + dz } : p));
+  }
+
   function addSelection(ids: string[]) {
     const next = [...selectedIds];
     ids.forEach(id => { if (!next.includes(id)) next.push(id); });
@@ -140,6 +166,7 @@ export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Prop
         <span className="grid-zoom">{Math.round(zoom * 100)}%</span>
         <button className="secondary-button" onClick={() => setZoom(v => Math.min(1.5, +(v + .1).toFixed(2)))} aria-label="Zoom in">+</button>
         <button className="secondary-button" onClick={() => setZoom(1)}>FIT</button>
+        {setup && <div className="grid-coordinate-editor"><label>X <input type="number" value={editX} onChange={e => setEditX(Number(e.target.value))}/></label><label>Y <input type="number" value={editY} onChange={e => setEditY(Number(e.target.value))}/></label><label>Z <input type="number" value={editZ} onChange={e => setEditZ(Number(e.target.value))}/></label><button className="secondary-button" disabled={!selectedIds.length} onClick={applyCoordinates}>MOVE SELECTED</button></div>}
       </div>
     </div>
     <div className="grid-subbar">
@@ -147,7 +174,7 @@ export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Prop
       <span>ORIGIN 0 / 0</span><span>SELECTED {selectedIds.length}</span><span>{setup ? "POSITION EDIT" : "SELECTION MODE"}</span>
       <span className="grid-feedback">{feedback}</span>
     </div>
-    <div className="selection-grid-viewport">
+    <div className="selection-grid-viewport" onWheel={event => { if (event.ctrlKey) { event.preventDefault(); setZoom(value => Math.max(.65, Math.min(1.5, +(value + (event.deltaY < 0 ? .05 : -.05)).toFixed(2)))); } }}>
       <div className="selection-grid-canvas" style={{ transform: `scale(${zoom})`, transformOrigin: "top left" }}>
         <div className="selection-grid" style={{ gridTemplateColumns: `repeat(${bounds.columns}, 88px)`, gridTemplateRows: `repeat(${bounds.rows}, 66px)` }}>
           {gridCells.map(cell => {
