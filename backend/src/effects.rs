@@ -76,7 +76,7 @@ impl EffectParameters {
 pub fn is_safe_effect_attribute(attribute: &str) -> bool {
     matches!(
         attribute.to_ascii_lowercase().as_str(),
-        "dimmer" | "intensity" | "red" | "green" | "blue" | "white" | "pan" | "tilt"
+        "dimmer" | "intensity" | "red" | "green" | "blue" | "white" | "amber" | "uv" | "cyan" | "magenta" | "lime" | "warm_white" | "cold_white" | "pan" | "tilt"
     )
 }
 
