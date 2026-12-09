@@ -9,7 +9,7 @@ Implemented and covered by CI:
 - Dedicated operator workspaces for Live, Simple Desk, Patch, Fixture Grid, Programmer, Sequences, Presets, Scenes, Effects and DMX Output.
 - Programmer/playback/effect attribute layers with HTP/LTP and Replace/Add/Multiply.
 - Fixture patching, basic channel attributes, fixture groups and group-targeted effects.
-- Scene snapshots and tracked cue sequences with GO/BACK/PAUSE/RESUME/STOP, plus stopped-state cue name/fade editing and cue deletion.
+- Scene snapshots and tracked cue sequences with GO/BACK/PAUSE/RESUME/STOP, cue-level fade/delay timing, plus stopped-state cue name/timing editing and cue deletion.
 - Persistent attribute-aware preset pools (Dimmer, Position, Color, Beam, Focus and All), with cross-fixture attribute matching and complete-show export/import.
 - Four-page executor bank (32 slots) with sequence GO/BACK/PAUSE/RESUME/STOP, independently resolved sequence faders, and momentary FLASH; faders scale intensity channels (or RGB emitters on RGB-only fixtures), never movement/control channels.
 - Programmer numeric encoder-style value entry, nudge controls and continuous sliders.
@@ -19,7 +19,7 @@ Implemented and covered by CI:
 - Additive SQLite migrations; the default database selection preserves the larger existing legacy database during the product rename.
 - Simulator-only output at a fixed 30 Hz cadence.
 
-Verified checkpoint c185257a passed the frontend production build and all 50 Rust tests. Follow-up work adds cue-sheet editing, atomic show/grid import and serialized cue transport/edit operations; check the latest CI run before treating those later commits as verified.
+Verified checkpoint 61fadbab passed the frontend production build and all 55 Rust tests. Follow-up frontend work synchronizes visible executor status with the sequence sheet; check the latest CI run before treating that final UI adjustment as verified.
 
 ## Do not use this build to drive real fixtures yet
 
@@ -52,7 +52,7 @@ The only output transport is the simulator. The console does not currently trans
 - Reusable fixture profiles and full 16-bit semantic attribute pairing.
 - Preset references inside cues, update/merge/overwrite workflows and configurable executor pages/assignments.
 - Temp/Release executor modes and crossfade. FLASH is currently a momentary sequence intensity override; it is not a full MA-style executor flash/solo model.
-- Cue follow/wait timing, per-attribute timing, cue parts, loops and restart recovery.
+- Cue follow/wait timing, per-attribute timing, multi-part cues, loops, tracking-mode controls and restart recovery.
 - A single deterministic command-driven engine loop; transitions still use owner-scoped asynchronous tasks.
 - Typed/versioned WebSocket delta events instead of whole-snapshot refreshes.
 - Persistent effect definitions, scheduled backups and restore points.
