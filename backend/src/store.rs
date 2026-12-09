@@ -139,6 +139,29 @@ pub async fn delete_fixture(pool: &SqlitePool, id: &str) -> anyhow::Result<()> {
                 .bind(group_id).execute(&mut *tx).await?;
         }
     }
+    // Remove references from every persisted show object in the same
+    // transaction. Otherwise a later show export would contain dangling IDs
+    // and fail its own import validation.
+    let scene_rows = sqlx::query("SELECT id,values_json FROM scenes").fetch_all(&mut *tx).await?;
+    for row in scene_rows {
+        let scene_id: String = row.try_get("id")?;
+        let raw: String = row.try_get("values_json")?;
+        let mut values: serde_json::Value = serde_json::from_str(&raw).context("invalid scene values JSON")?;
+        if values.as_object_mut().is_some_and(|object| object.remove(id).is_some()) {
+            sqlx::query("UPDATE scenes SET values_json=? WHERE id=?")
+                .bind(serde_json::to_string(&values)?).bind(scene_id).execute(&mut *tx).await?;
+        }
+    }
+    let cue_rows = sqlx::query("SELECT id,values_json FROM cues").fetch_all(&mut *tx).await?;
+    for row in cue_rows {
+        let cue_id: String = row.try_get("id")?;
+        let raw: String = row.try_get("values_json")?;
+        let mut values: serde_json::Value = serde_json::from_str(&raw).context("invalid cue values JSON")?;
+        if values.as_object_mut().is_some_and(|object| object.remove(id).is_some()) {
+            sqlx::query("UPDATE cues SET values_json=? WHERE id=?")
+                .bind(serde_json::to_string(&values)?).bind(cue_id).execute(&mut *tx).await?;
+        }
+    }
     sqlx::query("DELETE FROM fixtures WHERE id=?").bind(id).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
