@@ -141,7 +141,7 @@ pub struct SceneRecord {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct RecordSceneInput { pub name: String }
+pub struct RecordSceneInput { pub name: String, #[serde(default)] pub fixture_ids: Vec<String> }
 #[derive(Debug, Deserialize)]
 pub struct RecallSceneInput { #[serde(default)] pub fade_seconds: f32 }
 #[derive(Debug, Deserialize)]
