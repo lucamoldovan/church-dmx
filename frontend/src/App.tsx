@@ -4,7 +4,7 @@ import {
   Power, Radio, RefreshCw, Save, SlidersHorizontal, Trash2, Upload, Users, Zap, X
 } from "lucide-react";
 import { api } from "./api";
-import type { CueSequenceDocument, CueSequenceSummary, EffectSummary, EffectWaveform, EngineStatus, Fixture, FixtureChannel, FixtureGroup, Scene, SequencePlaybackState, UniverseSnapshot } from "./types";
+import type { CueSequenceDocument, CueSequenceSummary, EffectSummary, EffectWaveform, EngineStatus, Fixture, FixtureChannel, FixtureGroup, Scene, SequencePlaybackState, ShowFile, UniverseSnapshot } from "./types";
 
 type ChannelAttribute = FixtureChannel["attribute"];
 type FixtureDraft = Omit<Fixture, "id"> & { id?: string };
@@ -236,6 +236,40 @@ function App() {
     await run(async () => { await api.recordScene(sceneName.trim()); setSceneName(""); });
   }
 
+  async function exportShowFile() {
+    try {
+      const show = await api.exportShow();
+      const blob = new Blob([JSON.stringify(show, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `kavora-show-${new Date().toISOString().slice(0, 10)}.json`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not export the show file.");
+    }
+  }
+
+  async function importShowFile(file?: File) {
+    if (!file) return;
+    try {
+      const show = JSON.parse(await file.text()) as ShowFile;
+      if (show.format !== "kavora-show" || show.version !== 1 || !Array.isArray(show.fixtures)
+        || !Array.isArray(show.scenes) || !Array.isArray(show.groups) || !Array.isArray(show.sequences)) {
+        throw new Error("This is not a supported KAVORA show file.");
+      }
+      const confirmed = window.confirm("Import this show and replace the current patch, scenes, groups and cue sequences? Export a backup first if you need to keep the current show.");
+      if (!confirmed) return;
+      await run(() => api.importShow(show));
+      setSequenceDocument(null);
+      setSequencePlayback(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not import the show file.");
+    }
+  }
+
   async function createSequence() {
     if (!sequenceName.trim()) return;
     await run(async () => {
@@ -435,6 +469,14 @@ function App() {
             <button className={status?.blackout ? "blackout-card engaged" : "blackout-card"} disabled={!status || busy} onClick={() => void run(() => api.blackout(!status?.blackout))}>
               <Power size={22}/><span>{status?.blackout ? "BLACKOUT ACTIVE" : "BLACKOUT"}</span><small>{status?.blackout ? "Click to restore dimmer output" : "Set patched dimmer channels to zero"}</small>
             </button>
+          </section>
+
+          <section className="panel show-file-panel">
+            <div><span className="eyebrow">SHOW MANAGEMENT</span><h3>Show files & backups</h3><p>Export your complete patch, groups, scenes and tracked cue sequences into one portable file.</p></div>
+            <div className="header-actions">
+              <button className="secondary-button" disabled={busy} onClick={() => void exportShowFile()}><Download size={15}/> Export complete show</button>
+              <label className="secondary-button file-button"><Upload size={15}/> Import show<input type="file" accept="application/json,.json" onChange={e => { void importShowFile(e.target.files?.[0]); e.currentTarget.value = ""; }}/></label>
+            </div>
           </section>
 
           <section className="panel" id="fixture-panel">
