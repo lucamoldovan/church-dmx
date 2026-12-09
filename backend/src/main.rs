@@ -86,6 +86,7 @@ async fn main() -> anyhow::Result<()> {
 
     let app = Router::new()
         .route("/api/health", get(health))
+        .route("/api/snapshot", get(dashboard_snapshot))
         .route("/api/fixtures", get(list_fixtures).post(create_fixture))
         .route("/api/fixtures/import", post(import_fixtures))
         .route("/api/groups", get(list_groups).post(create_group))
@@ -151,6 +152,36 @@ fn resolved_fixtures(engine: &EngineState) -> HashMap<String, Fixture> {
         .collect()
 }
 
+
+async fn dashboard_snapshot(State(state): State<AppState>) -> Result<Json<DashboardSnapshot>, ApiError> {
+    let (status, mut fixtures, universes, mut effects) = {
+        let engine = state.engine.read().await;
+        let universes = engine.fixtures.values().map(|fixture| fixture.universe)
+            .collect::<std::collections::HashSet<_>>();
+        let status = EngineStatus {
+            status: "ok".into(),
+            transport: engine.output.transport_name().into(),
+            output_state: "simulator_running".into(),
+            frame_count: engine.output.frame_count(),
+            blackout: engine.blackout,
+            master: engine.master,
+            fixture_count: engine.fixtures.len(),
+            universe_count: universes.len(),
+        };
+        let mut fixtures = engine.fixtures.values()
+            .map(|fixture| resolved_fixture(&engine, fixture)).collect::<Vec<_>>();
+        fixtures.sort_by(|a, b| a.universe.cmp(&b.universe).then(a.address.cmp(&b.address)));
+        let mut effects = engine.effects.values()
+            .map(|effect| effect.summary.clone()).collect::<Vec<_>>();
+        effects.sort_by(|a, b| a.id.cmp(&b.id));
+        (status, fixtures, engine.output.latest_frames().to_vec(), effects)
+    };
+    let (scenes, groups) = tokio::try_join!(
+        store::load_scene_summaries(&state.pool),
+        store::load_groups(&state.pool)
+    ).map_err(ApiError::internal)?;
+    Ok(Json(DashboardSnapshot { status, fixtures, scenes, universes, effects, groups }))
+}
 
 async fn health(State(state): State<AppState>) -> Json<EngineStatus> {
     let engine = state.engine.read().await;
