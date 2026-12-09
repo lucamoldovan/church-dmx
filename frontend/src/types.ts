@@ -118,6 +118,7 @@ export interface ShowFile {
   scenes: Array<Scene & { values: Record<string, number[]> }>;
   groups: FixtureGroup[];
   sequences: ShowSequenceFile[];
+  presets?: Preset[];
 }
 
 
