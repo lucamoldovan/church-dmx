@@ -648,9 +648,13 @@ async fn create_preset(State(state): State<AppState>, Json(input): Json<PresetIn
         let engine = state.engine.read().await;
         validate_preset_patch(&preset, &engine.fixtures)?;
     }
-    store::insert_preset(&state.pool, &preset).await.map_err(|error| {
-        ApiError::bad_request(format!("Could not store preset (names must be unique): {}", error))
-    })?;
+    if let Err(error) = store::insert_preset(&state.pool, &preset).await {
+        let message = error.to_string();
+        if message.contains("UNIQUE constraint failed") {
+            return Err(ApiError::bad_request("Preset names must be unique"));
+        }
+        return Err(ApiError::internal(error));
+    }
     publish(&state, "presets.updated").await;
     Ok(Json(preset))
 }
@@ -664,8 +668,13 @@ async fn update_preset(State(state): State<AppState>, Path(id): Path<String>, Js
         let engine = state.engine.read().await;
         validate_preset_patch(&preset, &engine.fixtures)?;
     }
-    if !store::update_preset(&state.pool, &preset).await.map_err(ApiError::internal)? {
-        return Err(ApiError::not_found("Preset not found"));
+    match store::update_preset(&state.pool, &preset).await {
+        Ok(true) => {}
+        Ok(false) => return Err(ApiError::not_found("Preset not found")),
+        Err(error) if error.to_string().contains("UNIQUE constraint failed") => {
+            return Err(ApiError::bad_request("Preset names must be unique"));
+        }
+        Err(error) => return Err(ApiError::internal(error)),
     }
     publish(&state, "presets.updated").await;
     Ok(Json(preset))
