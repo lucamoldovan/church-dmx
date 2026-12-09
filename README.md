@@ -33,8 +33,9 @@ Executor assignments, page selection and fader positions are stored in the brows
 - Programmer, playback, effect and momentary FLASH layers are resolved independently.
 - Playback faders scale dimmer/intensity, or RGB emitter channels only on fixtures without a dedicated intensity channel. Pan, tilt, shutter and control attributes are not scaled.
 - Tracked cue sequences preserve unchanged attribute values between cues.
-- Complete KAVORA show JSON includes patch, groups, scenes, sequences, cues, grid positions and optional preset pools.
-- Show import replaces the SQLite show and grid data in one transaction. Older show files without the optional preset field remain importable without deleting the persistent preset pool.
+- Complete KAVORA show JSON includes patch, groups, scenes, sequences, cues (including cue delay), grid positions and optional preset pools.
+- Show import replaces the SQLite show and grid data in one transaction, with rollback if any insert fails.
+- Fixture personality edits remap stored scene/cue values by semantic channel; fixture deletion cleans up group, scene, cue, grid and preset references. Older show files without the optional preset field remain importable without deleting the persistent preset pool.
 - REST API and WebSocket event stream.
 - Loopback-only API binding by default, request body limit and no permissive CORS.
 - Simulator frame loop runs at approximately 30 Hz and emits complete 512-slot universe frames.
