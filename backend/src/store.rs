@@ -296,6 +296,9 @@ pub async fn load_scenes(pool: &SqlitePool) -> anyhow::Result<Vec<SceneRecord>> 
 
 pub async fn replace_show(pool: &SqlitePool, show: &ShowFile) -> anyhow::Result<()> {
     let mut tx = pool.begin().await?;
+    // Grid rows reference fixture IDs and must be replaced in the same
+    // transaction as the patch, so an import cannot leave a mixed layout.
+    sqlx::query("DELETE FROM fixture_grid_positions").execute(&mut *tx).await?;
     sqlx::query("DELETE FROM cues").execute(&mut *tx).await?;
     sqlx::query("DELETE FROM cue_sequences").execute(&mut *tx).await?;
     sqlx::query("DELETE FROM scenes").execute(&mut *tx).await?;
@@ -309,6 +312,11 @@ pub async fn replace_show(pool: &SqlitePool, show: &ShowFile) -> anyhow::Result<
         sqlx::query("INSERT INTO fixtures (id,name,universe,address,channels_json) VALUES (?,?,?,?,?)")
             .bind(&fixture.id).bind(&fixture.name).bind(fixture.universe as i64)
             .bind(fixture.address as i64).bind(serde_json::to_string(&fixture.channels)?)
+            .execute(&mut *tx).await?;
+    }
+    for position in &show.grid_positions {
+        sqlx::query("INSERT INTO fixture_grid_positions (fixture_id,x,y,z) VALUES (?,?,?,?)")
+            .bind(&position.fixture_id).bind(position.x).bind(position.y).bind(position.z)
             .execute(&mut *tx).await?;
     }
     for scene in &show.scenes {
@@ -550,12 +558,13 @@ mod tests {
     async fn show_replacement_is_transactional_and_restores_all_show_data() {
         let pool = test_pool().await;
         initialize(&pool).await.unwrap();
+        crate::grid::initialize(&pool).await.unwrap();
         insert_fixture(&pool, &fixture("old", 1)).await.unwrap();
         let now = "2026-12-09T20:00:00Z".to_string();
         let show = ShowFile {
             format: "kavora-show".into(), version: 1, exported_at: now.clone(),
             fixtures: vec![fixture("new", 20)],
-            grid_positions: vec![],
+            grid_positions: vec![crate::grid::GridPosition { fixture_id: "new".into(), x: 2, y: 3, z: 0 }],
             scenes: vec![SceneRecord {
                 id: "scene".into(), name: "Welcome".into(), created_at: now.clone(),
                 values: std::collections::HashMap::from([("new".into(), vec![90])]),
@@ -600,6 +609,8 @@ mod tests {
         let presets = load_presets(&pool).await.unwrap();
         assert_eq!(presets.len(), 1);
         assert_eq!(presets[0].name, "Warm Palette");
+        let grid = crate::grid::load_or_seed(&pool, &fixtures).await.unwrap();
+        assert_eq!(grid.iter().find(|position| position.fixture_id == "new").map(|position| (position.x, position.y, position.z)), Some((2, 3, 0)));
     }
 
     #[tokio::test]
