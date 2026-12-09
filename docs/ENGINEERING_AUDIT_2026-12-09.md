@@ -35,7 +35,7 @@ The implementation direction is to borrow operational concepts from grandMA3, Da
 - Compact dark console visual language: graphite surfaces, fine separators, square controls, amber focus, green running state and red blackout/warnings.
 - 32 browser-local executor slots across four pages, with scene/sequence assignment.
 - Sequence executor controls: GO, BACK, PAUSE/RESUME, STOP, independent level and momentary FLASH.
-- Executor assignments, page selection and fader positions persist in browser localStorage. Fader positions are reapplied to the backend when a sequence is assigned or the operator console reconnects.
+- Executor assignments, page selection and fader positions persist in browser localStorage. Fader positions are reapplied to the backend when the playback dock mounts or a sequence is assigned.
 - Programmer attribute controls include numeric entry, increment/decrement and a range fader.
 - Effects workspace exposes waveform, target group, attribute, speed, size, center, phase offset, fixture spread and square duty controls.
 - Preset Pool supports Dimmer, Position, Color, Beam, Focus and All families; presets are stored in SQLite and applied by semantic attribute matching rather than raw DMX channel offsets.
@@ -60,7 +60,7 @@ The implementation direction is to borrow operational concepts from grandMA3, Da
 
 4. **Playback is not fully executor-instance scoped.** A sequence is owned by sequence ID, not by a stable executor instance ID. The UI prevents assigning the same sequence twice to avoid shared transport/fader state, but independent instances of the same sequence are not supported. Scene recalls still use a shared owner.
 5. **Executor layouts are browser-local, not show-persistent.** The 32-slot bank and four pages are stored in localStorage. They are not stored in SQLite or included in show files, so they do not follow a show to another operator machine.
-6. **Playback fader values are not persisted by the server.** Browser preferences restore them when a sequence is assigned or the UI reconnects; a new browser profile or cleared local storage returns to full level.
+6. **Playback fader values are not persisted by the server.** Browser preferences restore them when the playback dock mounts or a sequence is assigned; a new browser profile or cleared local storage returns to full level.
 7. **FLASH is implemented, but Temp/Release and crossfade are not.** FLASH is a momentary intensity override. It does not yet provide the full set of professional executor modes.
 8. **Cue timing is incomplete.** Cue-level fade exists, but per-attribute timing, delay, follow/wait, cue parts, loops, tracking disable and restart recovery remain missing.
 9. **Show import is now atomic for SQLite show and grid data.** The patch, scenes, groups, sequences, cues, presets (when supplied) and grid positions are replaced in one SQLite transaction. Automated regression coverage verifies the imported grid and checks rollback behavior. Backup/restore points and filesystem-level backup rotation are still missing.
