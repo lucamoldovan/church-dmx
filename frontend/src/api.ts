@@ -1,4 +1,4 @@
-import type { EffectSummary, EngineStatus, Fixture, Scene, UniverseSnapshot } from "./types";
+import type { EffectSummary, EngineStatus, Fixture, FixtureGroup, Scene, UniverseSnapshot } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
@@ -17,6 +17,13 @@ export const api = {
   fixtures: () => request<Fixture[]>("/api/fixtures"),
   importPatch: (fixtures: Omit<Fixture, "id">[]) =>
     request<Fixture[]>("/api/fixtures/import", { method: "POST", body: JSON.stringify({ fixtures }) }),
+  groups: () => request<FixtureGroup[]>("/api/groups"),
+  createGroup: (name: string, fixture_ids: string[]) =>
+    request<FixtureGroup>("/api/groups", { method: "POST", body: JSON.stringify({ name, fixture_ids }) }),
+  updateGroup: (id: string, name: string, fixture_ids: string[]) =>
+    request<FixtureGroup>(`/api/groups/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ name, fixture_ids }) }),
+  deleteGroup: (id: string) =>
+    request<void>(`/api/groups/${encodeURIComponent(id)}`, { method: "DELETE" }),
   universes: () => request<UniverseSnapshot[]>("/api/universes"),
   createFixture: (input: Omit<Fixture, "id">) =>
     request<Fixture>("/api/fixtures", { method: "POST", body: JSON.stringify(input) }),
