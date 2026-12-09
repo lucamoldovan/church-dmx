@@ -394,6 +394,21 @@ function App() {
                   <div className="scene-grid">{scenes.map(scene => <div className="scene-card sunday-scene" key={scene.id}><div className="scene-symbol"><Zap size={20}/></div><div className="scene-info"><strong>{scene.name}</strong><small>Prepared lighting look</small></div><button className="recall-button" disabled={busy || !status} onClick={() => void run(() => api.recallScene(scene.id, fade))}>GO <span>→</span></button></div>)}</div>
                 )}
               </section>
+              {sequences.length > 0 && <section className="panel sunday-sequence-panel">
+                <div className="panel-header"><div><span className="eyebrow">LIVE SHOW FLOW</span><h3>Cue sequence</h3></div><span className="eyebrow">{sequencePlayback?.paused ? "PAUSED" : sequencePlayback?.current_cue_number ? "RUNNING" : "READY"}</span></div>
+                <div className="sunday-sequence-controls">
+                  <select aria-label="Select service cue sequence" value={selectedSequenceId} onChange={e => setSelectedSequenceId(e.target.value)}>{sequences.map(sequence => <option key={sequence.id} value={sequence.id}>{sequence.name} · {sequence.cue_count} cues</option>)}</select>
+                  <div className="sunday-live-cue"><small>LIVE CUE</small><strong>{sequencePlayback?.current_cue_number ?? "—"}</strong></div>
+                  <div className="sequence-transport">
+                    <button className="secondary-button" disabled={busy || !sequenceDocument?.cues.length} onClick={() => void transportSequence("back")}>◀ Back</button>
+                    <button className="primary-button go-button" disabled={busy || !sequenceDocument?.cues.length} onClick={() => void transportSequence("go")}>GO →</button>
+                    {sequencePlayback?.paused
+                      ? <button className="secondary-button" disabled={busy} onClick={() => void transportSequence("resume")}>Resume</button>
+                      : <button className="secondary-button" disabled={busy || !sequencePlayback?.current_cue_number} onClick={() => void transportSequence("pause")}>Pause</button>}
+                    <button className="secondary-button" disabled={busy || !sequencePlayback?.current_cue_number} onClick={() => void transportSequence("stop")}>Stop</button>
+                  </div>
+                </div>
+              </section>}
               <footer className="footer-note"><Activity size={15}/><span>Simulator output · Physical DMX is not connected</span><span className="footer-spacer"/><button className="secondary-button" onClick={() => setActiveWorkspace("builder")}>Open advanced Show Builder</button></footer>
             </div>
           ) : (
