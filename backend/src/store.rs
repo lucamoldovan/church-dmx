@@ -590,7 +590,7 @@ mod tests {
                 },
                 cues: vec![CueRecord {
                     id: "cue".into(), sequence_id: "sequence".into(), cue_number: 1,
-                    name: "Open".into(), fade_seconds: 1.5, created_at: now.clone(),
+                    name: "Open".into(), fade_seconds: 1.5, delay_seconds: 0.0, created_at: now.clone(),
                     values: std::collections::HashMap::from([("new".into(), vec![Some(90)])]),
                 }],
             }],
@@ -648,7 +648,7 @@ mod tests {
         insert_sequence(&pool, &sequence).await.unwrap();
         let cue = CueRecord {
             id: "cue-a".into(), sequence_id: sequence.id.clone(), cue_number: 1,
-            name: "Open".into(), fade_seconds: 2.0, created_at: now,
+            name: "Open".into(), fade_seconds: 2.0, delay_seconds: 0.0, created_at: now,
             values: std::collections::HashMap::new(),
         };
         insert_cue(&pool, &cue).await.unwrap();
@@ -658,6 +658,7 @@ mod tests {
         let updated = load_cues(&pool, "sequence-a").await.unwrap();
         assert_eq!(updated[0].name, "Warm wash");
         assert_eq!(updated[0].fade_seconds, 3.5);
+        assert_eq!(updated[0].delay_seconds, 0.75);
 
         assert!(!delete_cue(&pool, "wrong-sequence", "cue-a").await.unwrap());
         assert!(delete_cue(&pool, "sequence-a", "cue-a").await.unwrap());
@@ -676,12 +677,12 @@ mod tests {
         insert_sequence(&pool, &sequence).await.unwrap();
         let first = CueRecord {
             id: "cue-1".into(), sequence_id: "sunday".into(), cue_number: 1,
-            name: "Welcome".into(), fade_seconds: 2.0, created_at: now.clone(),
+            name: "Welcome".into(), fade_seconds: 2.0, delay_seconds: 0.0, created_at: now.clone(),
             values: std::collections::HashMap::from([("front".into(), vec![Some(255), Some(0)])]),
         };
         let second = CueRecord {
             id: "cue-2".into(), sequence_id: "sunday".into(), cue_number: 2,
-            name: "Worship".into(), fade_seconds: 3.0, created_at: now,
+            name: "Worship".into(), fade_seconds: 3.0, delay_seconds: 0.5, created_at: now,
             values: std::collections::HashMap::from([("front".into(), vec![None, Some(180)])]),
         };
         insert_cue(&pool, &first).await.unwrap();
@@ -689,6 +690,7 @@ mod tests {
         let cues = load_cues(&pool, "sunday").await.unwrap();
         assert_eq!(cues.len(), 2);
         assert_eq!(cues[1].values["front"], vec![None, Some(180)]);
+        assert_eq!(cues[1].delay_seconds, 0.5);
         let summaries = list_sequences(&pool).await.unwrap();
         assert_eq!(summaries[0].cue_count, 2);
         assert!(delete_sequence(&pool, "sunday").await.unwrap());
