@@ -1,4 +1,4 @@
-import type { CueSequenceDocument, CueSequenceSummary, DashboardSnapshot, EffectSummary, EngineStatus, Fixture, GridPosition, FixtureGroup, Scene, SequencePlaybackState, ShowFile, UniverseSnapshot } from "./types";
+import type { CueSequenceDocument, CueSequenceSummary, DashboardSnapshot, EffectSummary, EngineStatus, Fixture, GridPosition, FixtureGroup, Preset, PresetFamily, Scene, SequencePlaybackState, ShowFile, UniverseSnapshot } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
@@ -48,6 +48,14 @@ export const api = {
   deleteFixture: (id: string) =>
     request<void>(`/api/fixtures/${encodeURIComponent(id)}`, { method: "DELETE" }),
   clearProgrammer: () => request<EngineStatus>("/api/programmer/clear", { method: "POST" }),
+  presets: () => request<Preset[]>("/api/presets"),
+  createPreset: (input: { name: string; family: PresetFamily; values: Record<string, Record<string, number>> }) =>
+    request<Preset>("/api/presets", { method: "POST", body: JSON.stringify(input) }),
+  updatePreset: (id: string, input: { name: string; family: PresetFamily; values: Record<string, Record<string, number>> }) =>
+    request<Preset>(`/api/presets/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(input) }),
+  deletePreset: (id: string) => request<void>(`/api/presets/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  applyPreset: (id: string, fixture_ids: string[]) =>
+    request<EngineStatus>(`/api/presets/${encodeURIComponent(id)}/apply`, { method: "POST", body: JSON.stringify({ fixture_ids }) }),
   effects: () => request<EffectSummary[]>("/api/effects"),
   startEffect: (input: {
     fixture_ids: string[];
