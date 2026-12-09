@@ -26,20 +26,20 @@ The current React + TypeScript frontend and Rust + Axum + Tokio + SQLite backend
 - Unit tests for address overlap, output scaling and fade channel interpolation.
 - Hardware output is honestly marked as simulator-only.
 
-### Important limitations and risks
-1. The engine is currently an in-memory fixture map plus a few global values, not a layered lighting state engine.
-2. Fixture personality is embedded in each patched fixture as name/attribute/value entries. There is no reusable fixture profile library, channel-function ranges, 16-bit attributes, wheel data, mode definitions or profile versioning.
-3. Only a small fixed set of string channel attributes is supported. This cannot describe real fixtures robustly: multiple dimmers, CCT, CTO, UV, gobo, prism, focus, zoom, iris, macros, control channels, pan/tilt fine, etc.
-4. A scene stores channel values keyed by fixture ID. It is not a cue in a sequence and has no tracking, timing per attribute, cue parts, follow/wait, loop or playback state.
-5. Scene recall is a Tokio task interpolating at about 30 steps per second. It is a useful prototype but should be replaced by a single deterministic frame/tick engine and command queue. Cancellation and concurrent edits need explicit semantics.
-6. The frontend polls every 2.5 seconds even though a WebSocket endpoint exists. Live control should use WebSocket events/state snapshots, with reconnect and resync.
-7. Dragging a channel fader currently sends API updates while it moves. That can cause excessive database writes and event traffic. Live values must be in memory; persist deliberate programmer/store actions, not every rendered frame.
-8. The fixture editor has no profile save/reuse, copy fixture, multi-select patch, auto-address workflow, channel-function editor or fixture library search.
-9. There are no groups, palettes/presets, programmer/clear, cue lists, playback executors, effect instances, effect priorities or per-playback controls.
-10. The output transport is only a simulator. There is no USB driver, Art-Net or sACN sender, output health monitor, frame scheduler or hardware discovery.
-11. Persistence needs versioned migrations, transactional show-file save/load, backup/restore and schema validation. Patch import must validate all fixtures as a single transaction rather than leaving a partially imported patch.
-12. The current UI is a single long dashboard with scroll-to-section navigation. As the feature set grows, this will become hard to operate. Move to dedicated workspaces and a persistent live/playback area.
-13. Add integration tests for API behavior, persistence/restart, WebSocket reconnect, overlapping operations and output frame correctness. Add property tests for DMX address and effect math.
+### Current implementation status and remaining risks
+1. The engine now has owner-aware attribute layers for fixture baseline, programmer, scene/cue playback and effects. HTP/LTP plus Replace/Add/Multiply are implemented and unit-tested. The simulator frame loop emits complete 512-slot frames at a fixed cadence.
+2. Fixture personalities are still starter templates and per-fixture channel arrays. There is no reusable profile library, multiple modes, channel-function ranges, 16-bit attribute pairing, wheel data or profile versioning.
+3. The attribute vocabulary is still limited. Real fixtures need structured support for CCT/CTO, gobo, prism, focus, zoom, iris, macros, control channels, pan/tilt fine and manufacturer-specific functions.
+4. Cue sequences now support sparse tracking, automatic cue numbers, fade times and GO/BACK/PAUSE/RESUME/STOP. Attribute-level timing, follow/wait, cue parts, loops, tracking disable and sequence recovery after restart remain future work.
+5. Scene and cue transitions are now owner-scoped and can coexist, but transitions still run as Tokio tasks. The long-term target remains a single deterministic engine clock and typed command queue owning all live state, fades and effects.
+6. The frontend uses WebSocket events, reconnect/resync and a consolidated dashboard snapshot, with polling fallback. It still refreshes whole snapshots rather than consuming typed, versioned delta events.
+7. Live fader values stay in memory; fader movement no longer writes fixture JSON to SQLite. Deliberate patch, scene, cue and show operations are persisted.
+8. Fixture groups are persisted and can target effects. Fixture profiles, multi-select patching, copy/duplicate, auto-addressing and a proper channel-function editor remain to be built.
+9. Programmer Clear, cue sequences and effects exist. Reusable attribute presets/palettes, preset faders, configurable playback executors and fader modes are still missing.
+10. The output transport is simulator-only. USB DMX, Art-Net and sACN drivers, output arming, health states, network routing and hardware discovery remain unimplemented.
+11. SQLite has additive migrations through schema version 4. Patch import is transactional; versioned KAVORA show files export/import fixtures, scenes, groups, sequences and cues with validation and atomic replacement. Scheduled backups, restore points and recovery/rollback UX remain future work.
+12. Sunday Mode and Show Builder are separate workspaces over the same engine. The builder is still a vertically composed dashboard; it needs dedicated working surfaces and a persistent playback/executor area as the feature set grows.
+13. CI covers frontend build and Rust unit tests. Add API integration tests, persistence/restart tests, WebSocket reconnect tests, overlapping playback tests, property tests and multi-hour simulator soak tests.
 
 ## 3. Target architecture
 
@@ -127,12 +127,12 @@ Do not assume all USB-DMX adapters use the same protocol. ENTTEC documentation d
 
 Provide output states: Disconnected, Connected/Disarmed, Armed, Sending, Fault. Require explicit operator arming before physical output. Surface stale-frame/driver errors. Define and test what happens on app shutdown or output loss; blackout behavior must be explicit and must not be presented as a substitute for electrical safety.
 
-## 6. Church-focused operator experience
+## 6. Volunteer-friendly operator experience
 
 Default workspaces:
 - Live: immediate groups, intensity, color, position, blackout, master and active playback tiles.
 - Patch: profile library, fixture editor, address map, duplicate/copy, auto-address and universe validation.
-- Groups: user-defined groups such as front wash, stage wash, backlight, movers, practicals or choir.
+- Groups: user-defined groups such as front wash, stage wash, backlight, movers, practicals or audience wash.
 - Presets: intensity, color, position and beam palettes.
 - Effects: simple wizard (choose group, attribute, effect, speed, size, direction, phase) plus advanced controls.
 - Cues: cue list editor with store/update, fade/delay/follow and cue order.
