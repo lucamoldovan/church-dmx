@@ -115,6 +115,18 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
     return () => { cancelled = true; };
   }, [assignedSequences.join("|")]);
 
+  // Re-apply browser-saved fader positions when a sequence is assigned or the
+  // server reconnects. Server playback state is intentionally in-memory.
+  useEffect(() => {
+    let cancelled = false;
+    for (const id of assignedSequences) {
+      void api.setSequenceLevel(id, levelFor(id) / 100).catch(error => {
+        if (!cancelled) onError(error instanceof Error ? error.message : "Could not restore executor fader level.");
+      });
+    }
+    return () => { cancelled = true; };
+  }, [assignedSequences.join("|")]);
+
   function assign(index: number, assignment: Assignment) {
     if (assignment.startsWith("sequence:") && slots.some((slot, slotIndex) => slotIndex !== index && slot.assignment === assignment)) {
       setFeedback("SEQUENCE ALREADY ASSIGNED · ONE EXECUTOR PER SEQUENCE");
