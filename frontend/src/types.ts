@@ -49,3 +49,12 @@ export interface EffectSummary {
   speed_hz: number;
   size: number;
 }
+
+
+export interface FixtureGroup {
+  id: string;
+  name: string;
+  fixture_ids: string[];
+  created_at: string;
+  updated_at: string;
+}
