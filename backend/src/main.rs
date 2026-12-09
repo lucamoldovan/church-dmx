@@ -1,6 +1,7 @@
 mod model;
 mod store;
 mod engine;
+pub mod busking;
 
 use axum::{
     extract::{Path, State, ws::{Message, WebSocket, WebSocketUpgrade}},
