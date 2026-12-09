@@ -280,3 +280,8 @@ Keep infrequent technical configuration separate from both operating environment
 7. Polish volunteer touch operation, programmer shortcuts and setup workflows.
 
 The two environments should be introduced as product-level workspaces once the underlying show, cue and playback IDs are stable. Avoid building a Sunday UI that is backed by temporary hard-coded buttons.
+
+
+## 11. Busking and live programmer contract
+
+The detailed operating model, layering semantics, executor behaviors and implementation slices are defined in [BUSKING_AND_PROGRAMMER.md](BUSKING_AND_PROGRAMMER.md). The Show Builder must include a Live/Busk workspace as well as dedicated programmer, preset, cue, effect and playback editing workspaces. Live busking must coexist with cue playback; it is not a separate mode that stops or replaces playback.
