@@ -4,7 +4,7 @@ import {
   Power, Radio, RefreshCw, Save, SlidersHorizontal, Trash2, Upload, Users, Zap, X
 } from "lucide-react";
 import { api } from "./api";
-import type { EffectSummary, EffectWaveform, EngineStatus, Fixture, FixtureChannel, FixtureGroup, Scene, UniverseSnapshot } from "./types";
+import type { CueSequenceDocument, CueSequenceSummary, EffectSummary, EffectWaveform, EngineStatus, Fixture, FixtureChannel, FixtureGroup, Scene, SequencePlaybackState, UniverseSnapshot } from "./types";
 
 type ChannelAttribute = FixtureChannel["attribute"];
 type FixtureDraft = Omit<Fixture, "id"> & { id?: string };
@@ -80,6 +80,13 @@ function App() {
   const [groupName, setGroupName] = useState("");
   const [groupFixtureIds, setGroupFixtureIds] = useState<string[]>([]);
   const [effectGroupId, setEffectGroupId] = useState("all");
+  const [sequences, setSequences] = useState<CueSequenceSummary[]>([]);
+  const [sequenceName, setSequenceName] = useState("");
+  const [selectedSequenceId, setSelectedSequenceId] = useState("");
+  const [sequenceDocument, setSequenceDocument] = useState<CueSequenceDocument | null>(null);
+  const [sequencePlayback, setSequencePlayback] = useState<SequencePlaybackState | null>(null);
+  const [cueName, setCueName] = useState("");
+
 
   const selected = useMemo(() => fixtures.find(f => f.id === selectedId) ?? fixtures[0], [fixtures, selectedId]);
 
@@ -92,6 +99,8 @@ function App() {
       setUniverses(snapshot.universes);
       setEffects(snapshot.effects);
       setGroups(snapshot.groups);
+      setSequences(snapshot.sequences);
+      setSelectedSequenceId(current => snapshot.sequences.some(sequence => sequence.id === current) ? current : (snapshot.sequences[0]?.id ?? ""));
       setMaster(Math.round(snapshot.status.master * 100));
       setSelectedId(current => snapshot.fixtures.some(f => f.id === current) ? current : (snapshot.fixtures[0]?.id ?? ""));
       setError("");
@@ -155,6 +164,23 @@ function App() {
     };
   }, [refresh]);
 
+  useEffect(() => {
+    if (!selectedSequenceId) {
+      setSequenceDocument(null);
+      setSequencePlayback(null);
+      return;
+    }
+    let cancelled = false;
+    api.sequence(selectedSequenceId).then(document => {
+      if (cancelled) return;
+      setSequenceDocument(document);
+      setSequencePlayback(document.playback);
+    }).catch(error => {
+      if (!cancelled) setError(error instanceof Error ? error.message : "Could not load cue sequence.");
+    });
+    return () => { cancelled = true; };
+  }, [selectedSequenceId]);
+
   async function run(action: () => Promise<unknown>) {
     setBusy(true); setError("");
     try { await action(); await refresh(); }
@@ -208,6 +234,37 @@ function App() {
   async function recordScene() {
     if (!sceneName.trim()) return;
     await run(async () => { await api.recordScene(sceneName.trim()); setSceneName(""); });
+  }
+
+  async function createSequence() {
+    if (!sequenceName.trim()) return;
+    await run(async () => {
+      const sequence = await api.createSequence(sequenceName.trim());
+      setSequenceName("");
+      setSelectedSequenceId(sequence.id);
+    });
+  }
+
+  async function recordCue() {
+    if (!selectedSequenceId || !cueName.trim()) return;
+    await run(async () => {
+      await api.recordCue(selectedSequenceId, cueName.trim(), fade);
+      setCueName("");
+      const document = await api.sequence(selectedSequenceId);
+      setSequenceDocument(document);
+      setSequencePlayback(document.playback);
+    });
+  }
+
+  async function transportSequence(action: "go" | "back" | "pause" | "resume" | "stop") {
+    if (!selectedSequenceId) return;
+    await run(async () => {
+      const playback = await api.sequenceTransport(selectedSequenceId, action);
+      setSequencePlayback(playback);
+      const document = await api.sequence(selectedSequenceId);
+      setSequenceDocument(document);
+      setSequencePlayback(document.playback ?? playback);
+    });
   }
 
   async function createGroup() {
@@ -398,6 +455,37 @@ function App() {
                 </div>}
               </div>
             )}
+          </section>
+
+          <section className="panel" id="sequences-panel">
+            <div className="panel-header"><div><span className="eyebrow">CUE STACKS</span><h3>Sequences & executors</h3></div><span className="eyebrow">{sequences.length} SEQUENCES</span></div>
+            <div className="record-row">
+              <input value={sequenceName} onChange={e => setSequenceName(e.target.value)} placeholder="New cue sequence name…" maxLength={64}/>
+              <button className="primary-button" disabled={busy || !sequenceName.trim()} onClick={() => void createSequence()}><Plus size={15}/> Create sequence</button>
+            </div>
+            {sequences.length > 0 && <div className="sequence-tabs">{sequences.map(sequence => <button key={sequence.id} className={selectedSequenceId === sequence.id ? "sequence-tab active" : "sequence-tab"} onClick={() => setSelectedSequenceId(sequence.id)}><span>{sequence.name}</span><small>{sequence.cue_count} cues</small></button>)}</div>}
+            {sequenceDocument && <div className="sequence-console">
+              <div className="sequence-console-head">
+                <div><span className="eyebrow">SELECTED SEQUENCE</span><h4>{sequenceDocument.sequence.name}</h4><small>{sequenceDocument.cues.length} cues · tracked playback</small></div>
+                <div className="sequence-position"><span>LIVE CUE</span><strong>{sequencePlayback?.current_cue_number ?? "—"}</strong><small>{sequencePlayback?.paused ? "PAUSED" : sequencePlayback?.current_cue_number ? "PLAYING" : "STOPPED"}</small></div>
+              </div>
+              <div className="sequence-transport">
+                <button className="secondary-button" disabled={busy || !sequenceDocument.cues.length} onClick={() => void transportSequence("back")}>◀ Back</button>
+                <button className="primary-button go-button" disabled={busy || !sequenceDocument.cues.length} onClick={() => void transportSequence("go")}>GO <span>→</span></button>
+                {sequencePlayback?.paused
+                  ? <button className="secondary-button" disabled={busy} onClick={() => void transportSequence("resume")}>Resume</button>
+                  : <button className="secondary-button" disabled={busy || !sequencePlayback?.current_cue_number} onClick={() => void transportSequence("pause")}>Pause</button>}
+                <button className="secondary-button" disabled={busy || !sequencePlayback?.current_cue_number} onClick={() => void transportSequence("stop")}>Stop</button>
+              </div>
+              <div className="record-row cue-record-row">
+                <input value={cueName} onChange={e => setCueName(e.target.value)} placeholder="Cue name (e.g. Worship intro)…" maxLength={64}/>
+                <button className="primary-button" disabled={busy || !cueName.trim() || fixtures.length === 0} onClick={() => void recordCue()}><Save size={15}/> Record cue</button>
+              </div>
+              {sequenceDocument.cues.length === 0 ? <div className="empty-state compact">Set your fixtures to the first look, then record Cue 1. Change only what should be different before recording the next cue — unchanged values track automatically.</div> :
+                <div className="cue-list">{sequenceDocument.cues.map(cue => <div key={cue.id} className={sequencePlayback?.current_cue_number === cue.cue_number ? "cue-row active" : "cue-row"}><strong>{cue.cue_number}</strong><span>{cue.name}</span><small>{cue.fade_seconds.toFixed(1)}s</small>{sequencePlayback?.current_cue_number === cue.cue_number && <em>{sequencePlayback.paused ? "PAUSED" : "LIVE"}</em>}</div>)}</div>}
+              <div className="sequence-footer"><span>GO advances · BACK returns · PAUSE holds · STOP releases this sequence</span><button className="icon-button danger" title="Delete sequence" onClick={() => { if (window.confirm(`Delete sequence ${sequenceDocument.sequence.name} and all its cues?`)) void run(async () => { await api.deleteSequence(selectedSequenceId); setSequenceDocument(null); setSequencePlayback(null); }); }}><Trash2 size={14}/></button></div>
+            </div>}
+            {sequences.length === 0 && <div className="empty-state compact">Create a sequence to build a repeatable service or show rundown.</div>}
           </section>
 
           <section className="panel" id="scenes-panel">
