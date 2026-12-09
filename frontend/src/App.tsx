@@ -246,8 +246,8 @@ function App() {
         <button className={activeWorkspace === "sunday" ? "nav-item active" : "nav-item"} onClick={() => setActiveWorkspace("sunday")}><Zap size={17}/> Sunday Mode</button>
         <button className={activeWorkspace === "builder" ? "nav-item active" : "nav-item"} onClick={() => setActiveWorkspace("builder")}><SlidersHorizontal size={17}/> Show Builder</button>
         <div className="side-label" style={{ marginTop: 22 }}>BUILDER TOOLS</div>
-        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); document.getElementById("fixture-panel")?.scrollIntoView({ behavior: "smooth" }); }}><Lightbulb size={17}/> Fixtures & patch</button>
-        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); document.getElementById("scenes-panel")?.scrollIntoView({ behavior: "smooth" }); }}><Zap size={17}/> Scenes & cues</button>
+        <button className="nav-item" onClick={() => setActiveWorkspace("builder")}><Lightbulb size={17}/> Fixtures & patch</button>
+        <button className="nav-item" onClick={() => setActiveWorkspace("builder")}><Zap size={17}/> Scenes & cues</button>
         <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setActiveTab("universes"); }}><Radio size={17}/> DMX monitor</button>
         <div className="sidebar-bottom"><div className="transport-chip"><span className="live-dot"/><span>SIMULATOR OUTPUT</span></div><p>Physical output is disabled until your USB interface is identified and tested.</p></div>
       </aside>
