@@ -62,7 +62,15 @@ pub async fn initialize(pool: &SqlitePool) -> anyhow::Result<()> {
         tx.commit().await?;
         version = 5;
     }
-    if version > 5 {
+    if version < 6 {
+        let mut tx = pool.begin().await?;
+        sqlx::query("ALTER TABLE cues ADD COLUMN delay_seconds REAL NOT NULL DEFAULT 0").execute(&mut *tx).await?;
+        sqlx::query("INSERT OR IGNORE INTO schema_migrations(version) VALUES (6)").execute(&mut *tx).await?;
+        sqlx::query("PRAGMA user_version = 6").execute(&mut *tx).await?;
+        tx.commit().await?;
+        version = 6;
+    }
+    if version > 6 {
         anyhow::bail!("Database schema version {} is newer than this server supports", version);
     }
     Ok(())
@@ -199,7 +207,7 @@ pub async fn load_sequence(pool: &SqlitePool, id: &str) -> anyhow::Result<Option
 }
 
 pub async fn load_cues(pool: &SqlitePool, sequence_id: &str) -> anyhow::Result<Vec<CueRecord>> {
-    let rows = sqlx::query("SELECT id,sequence_id,cue_number,name,fade_seconds,created_at,values_json FROM cues WHERE sequence_id=? ORDER BY cue_number")
+    let rows = sqlx::query("SELECT id,sequence_id,cue_number,name,fade_seconds,delay_seconds,created_at,values_json FROM cues WHERE sequence_id=? ORDER BY cue_number")
         .bind(sequence_id).fetch_all(pool).await?;
     rows.into_iter().map(|row| {
         let raw: String = row.try_get("values_json")?;
@@ -209,6 +217,7 @@ pub async fn load_cues(pool: &SqlitePool, sequence_id: &str) -> anyhow::Result<V
             cue_number: row.try_get::<i64, _>("cue_number")? as u32,
             name: row.try_get("name")?,
             fade_seconds: row.try_get("fade_seconds")?,
+            delay_seconds: row.try_get("delay_seconds")?,
             created_at: row.try_get("created_at")?,
             values: serde_json::from_str(&raw).context("invalid tracked cue values JSON")?,
         })
@@ -216,9 +225,9 @@ pub async fn load_cues(pool: &SqlitePool, sequence_id: &str) -> anyhow::Result<V
 }
 
 pub async fn insert_cue(pool: &SqlitePool, cue: &CueRecord) -> anyhow::Result<()> {
-    sqlx::query("INSERT INTO cues (id,sequence_id,cue_number,name,fade_seconds,created_at,values_json) VALUES (?,?,?,?,?,?,?)")
+    sqlx::query("INSERT INTO cues (id,sequence_id,cue_number,name,fade_seconds,delay_seconds,created_at,values_json) VALUES (?,?,?,?,?,?,?,?)")
         .bind(&cue.id).bind(&cue.sequence_id).bind(cue.cue_number as i64).bind(&cue.name)
-        .bind(cue.fade_seconds).bind(&cue.created_at).bind(serde_json::to_string(&cue.values)?)
+        .bind(cue.fade_seconds).bind(cue.delay_seconds).bind(&cue.created_at).bind(serde_json::to_string(&cue.values)?)
         .execute(pool).await?;
     sqlx::query("UPDATE cue_sequences SET updated_at=? WHERE id=?")
         .bind(chrono::Utc::now().to_rfc3339()).bind(&cue.sequence_id).execute(pool).await?;
@@ -231,10 +240,11 @@ pub async fn update_cue(
     cue_id: &str,
     name: &str,
     fade_seconds: f32,
+    delay_seconds: f32,
 ) -> anyhow::Result<bool> {
     let mut tx = pool.begin().await?;
-    let result = sqlx::query("UPDATE cues SET name=?,fade_seconds=? WHERE id=? AND sequence_id=?")
-        .bind(name).bind(fade_seconds).bind(cue_id).bind(sequence_id)
+    let result = sqlx::query("UPDATE cues SET name=?,fade_seconds=?,delay_seconds=? WHERE id=? AND sequence_id=?")
+        .bind(name).bind(fade_seconds).bind(delay_seconds).bind(cue_id).bind(sequence_id)
         .execute(&mut *tx).await?;
     if result.rows_affected() > 0 {
         sqlx::query("UPDATE cue_sequences SET updated_at=? WHERE id=?")
@@ -270,7 +280,7 @@ pub fn cue_summary(cue: &CueRecord) -> CueSummary {
     CueSummary {
         id: cue.id.clone(), sequence_id: cue.sequence_id.clone(),
         cue_number: cue.cue_number, name: cue.name.clone(),
-        fade_seconds: cue.fade_seconds, created_at: cue.created_at.clone(),
+        fade_seconds: cue.fade_seconds, delay_seconds: cue.delay_seconds, created_at: cue.created_at.clone(),
     }
 }
 
@@ -345,7 +355,7 @@ pub async fn replace_show(pool: &SqlitePool, show: &ShowFile) -> anyhow::Result<
         for cue in &sequence.cues {
             sqlx::query("INSERT INTO cues (id,sequence_id,cue_number,name,fade_seconds,created_at,values_json) VALUES (?,?,?,?,?,?,?)")
                 .bind(&cue.id).bind(&cue.sequence_id).bind(cue.cue_number as i64)
-                .bind(&cue.name).bind(cue.fade_seconds).bind(&cue.created_at)
+                .bind(&cue.name).bind(cue.fade_seconds).bind(cue.delay_seconds).bind(&cue.created_at)
                 .bind(serde_json::to_string(&cue.values)?).execute(&mut *tx).await?;
         }
     }
