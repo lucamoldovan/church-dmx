@@ -204,3 +204,79 @@ Provide a simple mode by default and an advanced mode for detailed timing, prior
 ## 9. Immediate next engineering task
 
 Implement Phase 0 before adding more UI features. This reduces the risk of building fixture groups, presets and effects on top of a state model that cannot reliably merge live edits, cue playback and hardware frames. Then implement the fixture profile/group model as the first user-facing feature.
+
+
+## 10. Confirmed product decisions — dual operator environments
+
+Product decisions confirmed:
+- Support both volunteers and an advanced programmer; do not force one interface complexity level on everyone.
+- Use a hybrid workflow: quick one-touch operation for Sunday, with a conventional programmer workflow available for show preparation.
+- Provide both ready-to-use effect presets and a full manual effect creator.
+
+### One show, two environments
+
+Sunday Mode and Show Builder are two workspaces over the same show data and the same playback/DMX engine. They are not separate applications, separate show files or separate copies of cues. A programmer creates and tests content in Show Builder, then deliberately publishes selected controls into a Sunday layout. Sunday operators see only the controls assigned to that layout.
+
+### Sunday Mode — volunteer operation
+
+Design for a volunteer who may not understand DMX, fixture attributes or console terminology:
+- Full-screen, touch-friendly layout with large, clearly named controls.
+- Configurable service sections / looks such as Welcome, Worship, Prayer, Message, Announcements and Closing. These are examples, not hard-coded workflow requirements.
+- Each tile can trigger a cue, sequence, preset or approved effect playback.
+- A small set of predictable controls: GO / previous where appropriate, master, blackout, and clearly visible active-look / output status.
+- Optional confirmation for destructive or safety-sensitive actions; never hide output faults.
+- No patch editor, raw channel values, fixture selection complexity or advanced effect parameters in the default Sunday view.
+- Layouts can be tailored to the church's actual service and available operator screen.
+
+### Show Builder — programmer operation
+
+A dedicated workspace for the person preparing a show:
+- Fixture patch, profiles, groups and fixture selection.
+- Programmer with live values, clear, store and update.
+- Attribute families and palettes for intensity, color, position, beam and other profile capabilities.
+- Cue and sequence editor with timing, tracking and playback behavior.
+- Effects library containing starter presets plus a manual creator.
+- Effect creator controls for target group/fixtures, attribute, generator, speed, size/amplitude, center/offset, phase/spread, direction, width, BPM/beat division, blend and priority, with safe target filtering.
+- Playback/executor layout editor to choose which cues, sequences and effects appear as volunteer-friendly Sunday tiles.
+- Test/simulate the published Sunday layout before service.
+
+### Setup — technical administration
+
+Keep infrequent technical configuration separate from both operating environments:
+- Fixture profiles and patch validation.
+- DMX universe and output interface configuration.
+- Simulator / hardware selection, diagnostics and explicit output arming.
+- Show import/export, backups and restore.
+- Network transport configuration when Art-Net or sACN is implemented.
+
+### Publishing workflow
+
+1. Open or create a show in Show Builder.
+2. Patch fixtures and build groups/presets.
+3. Create cues, sequences and effects; test them in the simulator.
+4. Arrange selected playbacks into a Sunday layout with clear names and intentional button colors/icons.
+5. Preview Sunday Mode using the actual volunteer layout.
+6. Save a versioned show and publish the Sunday layout as part of that show.
+7. On service day, open Sunday Mode. The same engine and show data are used; the operator cannot accidentally edit patching or effect definitions from the volunteer surface.
+
+### Mode and safety rules
+
+- Changing workspace must never stop, restart or silently alter active DMX output.
+- Sunday Mode is an interaction simplification, not a separate lower-priority output engine.
+- Output arming and fault state are global and visible in both environments.
+- Blackout is always reachable, but must not be the only safety mechanism.
+- Programmer overrides and playback priorities are resolved by the engine, not by frontend view state.
+- A published Sunday layout references stable cue/sequence/effect IDs; renaming a display label must not break playback.
+- Editing a show while it is live should have explicit update semantics. Do not silently replace active playback content mid-cue.
+
+### Updated implementation order
+
+1. Stabilize the state engine, persistence and command flow before growing the interface.
+2. Build the fixture profile, patch and group foundation.
+3. Implement programmer, presets, cues, sequences and playback.
+4. Implement the deterministic effects engine and both preset/manual effect workflows.
+5. Add the Show Builder playback-layout editor and Sunday Mode as two presentations of the same playback model.
+6. Add verified physical output drivers and complete hardware safety/soak testing.
+7. Polish volunteer touch operation, programmer shortcuts and setup workflows.
+
+The two environments should be introduced as product-level workspaces once the underlying show, cue and playback IDs are stable. Avoid building a Sunday UI that is backed by temporary hard-coded buttons.
