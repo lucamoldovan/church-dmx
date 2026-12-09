@@ -114,6 +114,7 @@ export interface ShowFile {
   version: 1;
   exported_at: string;
   fixtures: Fixture[];
+  grid_positions?: GridPosition[];
   scenes: Array<Scene & { values: Record<string, number[]> }>;
   groups: FixtureGroup[];
   sequences: ShowSequenceFile[];
