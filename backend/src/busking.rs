@@ -157,6 +157,10 @@ struct OwnedLayer {
 #[derive(Debug, Default, Clone)]
 pub struct LayerStore {
     by_attribute: HashMap<AttributeKey, Vec<OwnedLayer>>,
+    /// Per-owner playback levels are applied to each owner's contribution
+    /// before HTP/LTP resolution. This is essential: scaling the merged
+    /// attribute would incorrectly let one executor's fader affect another.
+    owner_levels: HashMap<String, u8>,
 }
 
 impl LayerStore {
@@ -194,6 +198,7 @@ impl LayerStore {
     /// Remove one owner's values from every fixture attribute it controls.
     /// Returns the number of attribute contributions removed.
     pub fn remove_owner(&mut self, owner_id: &str) -> usize {
+        self.owner_levels.remove(owner_id);
         let mut removed = 0;
         self.by_attribute.retain(|_, layers| {
             let before = layers.len();
@@ -202,6 +207,17 @@ impl LayerStore {
             !layers.is_empty()
         });
         removed
+    }
+
+    /// Set an independent 0..=255 fader for one playback owner. The value is
+    /// applied to that owner's layer before HTP/LTP selection, so lowering one
+    /// executor cannot attenuate an unrelated executor on the same attribute.
+    pub fn set_owner_level(&mut self, owner_id: impl Into<String>, level: u8) {
+        self.owner_levels.insert(owner_id.into(), level);
+    }
+
+    pub fn owner_level(&self, owner_id: &str) -> u8 {
+        self.owner_levels.get(owner_id).copied().unwrap_or(255)
     }
 
     /// Remove one owner's value from one fixture attribute only.
@@ -221,7 +237,17 @@ impl LayerStore {
 
     pub fn resolve(&self, key: &AttributeKey, behavior: AttributeBehavior) -> Option<u8> {
         let layers = self.by_attribute.get(key)?;
-        resolve_contributions(layers.iter().map(|layer| &layer.contribution), behavior)
+        // Scale each owner's replacement contribution before arbitration.
+        // Applying a fader after HTP would incorrectly scale competing playbacks.
+        let adjusted = layers.iter().map(|layer| {
+            let mut contribution = layer.contribution.clone();
+            if contribution.blend == BlendMode::Replace {
+                let level = self.owner_level(&layer.owner_id) as i32;
+                contribution.value = ((contribution.value as i32 * level + 127) / 255) as i16;
+            }
+            contribution
+        }).collect::<Vec<_>>();
+        resolve_contributions(adjusted.iter(), behavior)
     }
 
     pub fn layer_count(&self, key: &AttributeKey) -> usize {
@@ -235,6 +261,33 @@ mod tests {
 
     fn layer(source: LayerSource, priority: u8, order: u64, blend: BlendMode, value: i16) -> Contribution {
         Contribution { source, priority, activation_order: order, blend, value }
+    }
+
+    #[test]
+    fn independent_owner_faders_scale_before_htp_arbitration() {
+        let mut store = LayerStore::default();
+        let key = AttributeKey::new("front", "dimmer");
+        store.upsert(key.clone(), "executor:101", layer(LayerSource::Playback, 30, 1, BlendMode::Replace, 200)).unwrap();
+        store.upsert(key.clone(), "executor:102", layer(LayerSource::Playback, 30, 2, BlendMode::Replace, 150)).unwrap();
+
+        store.set_owner_level("executor:101", 128);
+        store.set_owner_level("executor:102", 255);
+
+        // Executor 101 is attenuated to ~100 before HTP, so executor 102 wins.
+        assert_eq!(store.resolve(&key, AttributeBehavior::HighestTakesPrecedence), Some(150));
+        store.set_owner_level("executor:102", 64);
+        assert_eq!(store.resolve(&key, AttributeBehavior::HighestTakesPrecedence), Some(100));
+    }
+
+    #[test]
+    fn clearing_an_owner_also_clears_its_fader_level() {
+        let mut store = LayerStore::default();
+        let key = AttributeKey::new("front", "dimmer");
+        store.upsert(key.clone(), "executor:101", layer(LayerSource::Playback, 30, 1, BlendMode::Replace, 200)).unwrap();
+        store.set_owner_level("executor:101", 64);
+        assert_eq!(store.resolve(&key, AttributeBehavior::HighestTakesPrecedence), Some(50));
+        store.remove_owner("executor:101");
+        assert_eq!(store.owner_level("executor:101"), 255);
     }
 
     #[test]
