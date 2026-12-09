@@ -267,6 +267,9 @@ pub async fn replace_show(pool: &SqlitePool, show: &ShowFile) -> anyhow::Result<
     sqlx::query("DELETE FROM cue_sequences").execute(&mut *tx).await?;
     sqlx::query("DELETE FROM scenes").execute(&mut *tx).await?;
     sqlx::query("DELETE FROM fixture_groups").execute(&mut *tx).await?;
+    if show.presets.is_some() {
+        sqlx::query("DELETE FROM presets").execute(&mut *tx).await?;
+    }
     sqlx::query("DELETE FROM fixtures").execute(&mut *tx).await?;
 
     for fixture in &show.fixtures {
@@ -284,6 +287,14 @@ pub async fn replace_show(pool: &SqlitePool, show: &ShowFile) -> anyhow::Result<
         sqlx::query("INSERT INTO fixture_groups (id,name,fixture_ids_json,created_at,updated_at) VALUES (?,?,?,?,?)")
             .bind(&group.id).bind(&group.name).bind(serde_json::to_string(&group.fixture_ids)?)
             .bind(&group.created_at).bind(&group.updated_at).execute(&mut *tx).await?;
+    }
+    if let Some(presets) = &show.presets {
+        for preset in presets {
+            sqlx::query("INSERT INTO presets (id,name,family,created_at,updated_at,values_json) VALUES (?,?,?,?,?,?)")
+                .bind(&preset.id).bind(&preset.name).bind(&preset.family)
+                .bind(&preset.created_at).bind(&preset.updated_at)
+                .bind(serde_json::to_string(&preset.values)?).execute(&mut *tx).await?;
+        }
     }
     for sequence in &show.sequences {
         sqlx::query("INSERT INTO cue_sequences (id,name,created_at,updated_at) VALUES (?,?,?,?)")
@@ -413,10 +424,17 @@ mod tests {
         .fetch_one(&pool)
         .await
         .unwrap();
+        let preset_table: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='presets'"
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
 
-        assert_eq!(version, 4);
+        assert_eq!(version, 5);
         assert_eq!(show_table, 1);
         assert_eq!(group_table, 1);
+        assert_eq!(preset_table, 1);
     }
 
     #[tokio::test]
