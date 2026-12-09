@@ -691,9 +691,11 @@ button:disabled{cursor:not-allowed;opacity:.42}
 /* Cue sheet inline edit controls. Editing is disabled while the sequence is running. */
 .cue-row{grid-template-columns:34px minmax(0,1fr) 52px auto auto auto;gap:7px;align-items:center}
 .cue-edit-name,.cue-edit-fade{height:25px;min-width:0;padding:0 6px;background:#090d10;border:1px solid #46515b;border-radius:0;color:#e0e6eb;font:8px var(--mono)}
-.cue-edit-fade{width:62px;text-align:right}
+.cue-edit-fade,.cue-edit-delay{width:62px;text-align:right}
+.cue-timing-input{display:flex;align-items:center;gap:4px;color:#87939d;font:8px var(--mono);white-space:nowrap}
+.cue-timing-input input{width:52px;height:26px;padding:0 5px;background:#090d10;border:1px solid #46515b;color:#e0e6eb;font:8px var(--mono);text-align:right}
 .cue-action{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-height:23px;padding:2px 6px;background:#1a2228;border:1px solid #3b4650;border-radius:0;color:#aab5bd;font:700 7px var(--mono);letter-spacing:.3px}
 .cue-action:hover:not(:disabled){background:#29343d;border-color:#697782;color:#edf1f4}
 .cue-action.danger{color:#d58b83}
 .cue-action:disabled{opacity:.35;cursor:not-allowed}
-@media(max-width:760px){.cue-row{grid-template-columns:28px minmax(0,1fr) 44px auto;}.cue-row .cue-action{font-size:6px;padding:2px 4px}}
+@media(max-width:760px){.cue-row{grid-template-columns:28px minmax(0,1fr) 44px 44px auto auto;gap:4px}.cue-row .cue-action{font-size:6px;padding:2px 4px}.cue-record-row .cue-timing-input{font-size:7px}.cue-record-row .cue-timing-input input{width:48px}}
