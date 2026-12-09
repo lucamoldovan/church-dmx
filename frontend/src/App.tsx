@@ -117,6 +117,7 @@ function App() {
       setSelectedSequenceId(current => snapshot.sequences.some(sequence => sequence.id === current) ? current : (snapshot.sequences[0]?.id ?? ""));
       setMaster(Math.round(snapshot.status.master * 100));
       setSelectedId(current => snapshot.fixtures.some(f => f.id === current) ? current : (snapshot.fixtures[0]?.id ?? ""));
+      setSelectedIds(current => { const valid = current.filter(id => snapshot.fixtures.some(f => f.id === id)); return valid.length ? valid : (snapshot.fixtures[0] ? [snapshot.fixtures[0].id] : []); });
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not reach the lighting engine.");
@@ -231,6 +232,7 @@ function App() {
         ?? fixtures.find(fixture => fixture.name.toLowerCase().includes(argument.toLowerCase()));
       if (!match) { setCommandFeedback(`NOT FOUND · No fixture matches "${argument}".`); return; }
       setSelectedId(match.id);
+      setSelectedIds([match.id]);
       setActiveWorkspace("builder");
       setActiveTab("fixtures");
       setCommandFeedback(`SELECTED · ${match.name} · U${match.universe} · ${match.address}`);
@@ -310,6 +312,7 @@ function App() {
       const payload = { name: editor.name, universe: Number(editor.universe), address: Number(editor.address), channels: editor.channels };
       const saved = editor.id ? await api.updateFixture(editor.id, payload) : await api.createFixture(payload);
       setSelectedId(saved.id);
+      setSelectedIds([saved.id]);
       setEditor(null);
     });
   }
@@ -607,7 +610,7 @@ function App() {
               <div className="empty-state"><Lightbulb size={25}/><strong>No fixtures patched yet</strong><span>Add a fixture to begin testing in simulator mode.</span></div>
             ) : (
               <div className="fixture-layout">
-                <div className="fixture-list">{fixtures.map(fixture => <button key={fixture.id} className={selected?.id === fixture.id ? "fixture-item selected" : "fixture-item"} onClick={() => setSelectedId(fixture.id)}><span className="fixture-avatar"><Lightbulb size={17}/></span><span className="fixture-meta"><strong>{fixture.name}</strong><small>U{fixture.universe} · Address {fixture.address} · {fixture.channels.length} ch</small></span></button>)}</div>
+                <div className="fixture-list">{fixtures.map(fixture => <button key={fixture.id} className={selected?.id === fixture.id ? "fixture-item selected" : "fixture-item"} onClick={() => { setSelectedId(fixture.id); setSelectedIds([fixture.id]); }}><span className="fixture-avatar"><Lightbulb size={17}/></span><span className="fixture-meta"><strong>{fixture.name}</strong><small>U{fixture.universe} · Address {fixture.address} · {fixture.channels.length} ch</small></span></button>)}</div>
                 {selected && <div className="fixture-editor">
                   <div className="fixture-title"><div><h4>{selected.name}</h4><span>Universe {selected.universe} · Start address {selected.address}</span></div><div className="header-actions"><button className="secondary-button compact-button" onClick={() => { setEditor({ ...selected, channels: selected.channels.map(c => ({ ...c })) }); setProfileName("Custom"); }}><SlidersHorizontal size={14}/> Edit profile</button><button className="icon-button danger" title="Delete fixture" onClick={() => { if (window.confirm(`Delete ${selected.name}?`)) void run(() => api.deleteFixture(selected.id)); }}><Trash2 size={16}/></button></div></div>
                   {selected.channels.map((channel, index) => <div className="channel-control" key={index}><div className="channel-top"><span>{String(index + 1).padStart(2, "0")} · {channel.name}</span><strong>{channel.value}</strong></div><input aria-label={channel.name} type="range" min="0" max="255" value={channel.value} onChange={e => void updateChannel(selected, index, Number(e.target.value))}/><div className="range-labels"><span>0</span><span>255</span></div></div>)}
