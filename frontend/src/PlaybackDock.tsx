@@ -33,6 +33,20 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
   const [busySlot, setBusySlot] = useState<number | null>(null);
   const [playback, setPlayback] = useState<Record<string, SequencePlaybackState | null>>({});
   const [feedback, setFeedback] = useState("PLAYBACK READY");
+  const [levels, setLevels] = useState<Record<string, number>>({});
+
+  function levelFor(id: string) { return levels[id] ?? 100; }
+
+  async function commitLevel(id: string) {
+    try {
+      await api.setSequenceLevel(id, levelFor(id) / 100);
+      setFeedback(`FADER · ${sequences.find(item => item.id === id)?.name ?? "SEQUENCE"} · ${levelFor(id)}%`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "PLAYBACK FADER FAILED";
+      setFeedback(`ERROR · ${message}`);
+      onError(message);
+    }
+  }
 
   const assignedSequences = useMemo(
     () => [...new Set(slots.flatMap(slot => slot.assignment.startsWith("sequence:") ? [slot.assignment.slice(9)] : []))],
@@ -108,6 +122,14 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
             <optgroup label="SEQUENCES">{sequences.map(sequence => <option key={sequence.id} value={`sequence:${sequence.id}`}>{sequence.name}</option>)}</optgroup>
           </select>
           <div className="executor-assignment" title={assigned?.name ?? "No playback assigned"}>{assigned?.name ?? "EMPTY EXECUTOR"}</div>
+          {!isScene && id ? <div className="executor-level">
+            <div><span>LEVEL</span><strong>{levelFor(id)}%</strong></div>
+            <input aria-label={`Playback level for ${assigned?.name ?? "sequence"}`} type="range" min="0" max="100" step="1"
+              value={levelFor(id)}
+              onChange={event => setLevels(current => ({ ...current, [id]: Number(event.target.value) }))}
+              onPointerUp={() => void commitLevel(id)}
+              onKeyUp={() => void commitLevel(id)} />
+          </div> : null}
           <div className="executor-controls">
             <button className="executor-go" disabled={!slot.assignment || busySlot !== null} onClick={() => void execute(index, "go")} title="Go / Recall"><Play size={13}/><span>GO</span></button>
             {isScene ? null : <>
