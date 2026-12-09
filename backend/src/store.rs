@@ -152,6 +152,25 @@ pub async fn update_fixture(pool: &SqlitePool, fixture: &Fixture, previous: &Fix
                 .bind(serde_json::to_string(&values)?).bind(cue_id).execute(&mut *tx).await?;
         }
     }
+    let preset_rows = sqlx::query("SELECT id,values_json FROM presets").fetch_all(&mut *tx).await?;
+    for row in preset_rows {
+        let preset_id: String = row.try_get("id")?;
+        let raw: String = row.try_get("values_json")?;
+        let mut values: std::collections::HashMap<String, std::collections::HashMap<String, u8>> =
+            serde_json::from_str(&raw).context("invalid preset values JSON")?;
+        if let Some(attributes) = values.get_mut(&fixture.id) {
+            attributes.retain(|attribute, _| fixture.channels.iter().any(|channel| channel.attribute == *attribute));
+            if attributes.is_empty() { values.remove(&fixture.id); }
+            if values.is_empty() {
+                sqlx::query("DELETE FROM presets WHERE id=?").bind(preset_id).execute(&mut *tx).await?;
+            } else {
+                sqlx::query("UPDATE presets SET values_json=?,updated_at=? WHERE id=?")
+                    .bind(serde_json::to_string(&values)?)
+                    .bind(chrono::Utc::now().to_rfc3339())
+                    .bind(preset_id).execute(&mut *tx).await?;
+            }
+        }
+    }
     tx.commit().await?;
     Ok(())
 }
