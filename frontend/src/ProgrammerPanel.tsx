@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import type { Fixture } from "./types";
 
@@ -16,6 +16,7 @@ export function ProgrammerPanel({ fixtures, selectedIds, onApplied }: Props) {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const selected = useMemo(() => fixtures.filter(f => selectedIds.includes(f.id)), [fixtures, selectedIds]);
+  useEffect(() => { setValues({}); }, [selectedIds]);
   const attributes = useMemo(() => {
     const found = new Set<string>();
     selected.forEach(f => f.channels.forEach(c => { if (labels[c.attribute]) found.add(c.attribute); }));
