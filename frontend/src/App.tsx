@@ -4,6 +4,7 @@ import {
   Power, Radio, RefreshCw, Save, SlidersHorizontal, Trash2, Upload, Users, Zap, X
 } from "lucide-react";
 import { api } from "./api";
+import { SelectionGrid } from "./SelectionGrid";
 import type { CueSequenceDocument, CueSequenceSummary, EffectSummary, EffectWaveform, EngineStatus, Fixture, FixtureChannel, FixtureGroup, Scene, SequencePlaybackState, ShowFile, UniverseSnapshot } from "./types";
 
 type ChannelAttribute = FixtureChannel["attribute"];
@@ -68,6 +69,7 @@ function App() {
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [universes, setUniverses] = useState<UniverseSnapshot[]>([]);
   const [selectedId, setSelectedId] = useState("");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -574,6 +576,8 @@ function App() {
               <label className="secondary-button file-button"><Upload size={15}/> Import show<input type="file" accept="application/json,.json" onChange={e => { void importShowFile(e.target.files?.[0]); e.currentTarget.value = ""; }}/></label>
             </div>
           </section>
+
+          <SelectionGrid fixtures={fixtures} selectedIds={selectedIds} onSelectionChange={ids => { setSelectedIds(ids); if (ids[0]) setSelectedId(ids[0]); }}/>
 
           <section className="panel" id="fixture-panel">
             <div className="panel-header">
