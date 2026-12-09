@@ -724,8 +724,15 @@ mod tests {
         }).await.unwrap();
         insert_cue(&pool, &CueRecord {
             id: "cue-remap".into(), sequence_id: "sequence-remap".into(), cue_number: 1,
-            name: "Remap".into(), fade_seconds: 1.0, delay_seconds: 0.0, created_at: now,
+            name: "Remap".into(), fade_seconds: 1.0, delay_seconds: 0.0, created_at: now.clone(),
             values: std::collections::HashMap::from([("wash".into(), vec![Some(180), None])]),
+        }).await.unwrap();
+        insert_preset(&pool, &crate::model::PresetRecord {
+            id: "palette-remap".into(), name: "Remap palette".into(), family: "all".into(),
+            created_at: now.clone(), updated_at: now,
+            values: std::collections::HashMap::from([
+                ("wash".into(), std::collections::HashMap::from([("red".into(), 45), ("focus".into(), 90)]))
+            ]),
         }).await.unwrap();
 
         let updated = Fixture {
@@ -741,6 +748,8 @@ mod tests {
         assert_eq!(scene[0].values["wash"], vec![45, 180, 0]);
         let cues = load_cues(&pool, "sequence-remap").await.unwrap();
         assert_eq!(cues[0].values["wash"], vec![None, Some(180), None]);
+        let presets = load_presets(&pool).await.unwrap();
+        assert_eq!(presets[0].values["wash"], std::collections::HashMap::from([("red".into(), 45)]));
     }
 
     #[tokio::test]
