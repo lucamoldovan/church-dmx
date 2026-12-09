@@ -14,7 +14,7 @@ This document records the current operator-facing console structure and distingu
 
 | Workspace | Current operation |
 | --- | --- |
-| Live | Fixture selection grid, programmer, scenes, and sequence editing/transport |
+| Live | Fixture selection grid, programmer, fixture groups, scenes, sequences and live effects |
 | Simple Desk | Fixture faders or 32-channel DMX pages, universe selection, zero-all, blackout |
 | Patch | Add/edit/delete fixtures, import/export patch, universe monitor |
 | Fixture Grid | Ordered fixture selection, layout setup, Z layers, zoom |
@@ -38,10 +38,10 @@ This document records the current operator-facing console structure and distingu
 This is an actively developed console foundation, not a finished replacement for a commercial lighting desk.
 
 - Output is still simulator-only; no Art-Net, sACN, or USB DMX transmission is enabled.
-- The playback dock has 32 browser-local executor slots across four pages. Sequence slots support GO/BACK/PAUSE/RESUME/STOP, independent 0–100% faders and momentary FLASH. Scene slots recall scenes but do not yet have independent faders. Temp/Release, crossfade, server-side layouts and independent instances of the same sequence are not implemented.
+- The playback dock has 32 browser-local executor slots across four pages. Sequence slots support GO/BACK/PAUSE/RESUME/STOP, independent 0–100% faders and momentary FLASH (pointer and keyboard hold, with release on cancellation, lost capture, blur, hidden tab, page change and unmount). Scene slots recall scenes but do not yet have independent faders. Temp/Release, crossfade, server-side layouts and independent instances of the same sequence are not implemented.
 - Cue tracking is sparse at the channel level and each cue supports one cue-wide delay and fade. Multi-part cues with independent part timing, per-attribute timing, follow/ wait triggers, and tracking modes are not implemented yet.
 - Programmer attributes have numeric encoder-style entry, increment/decrement nudges and a continuous slider. Active/inactive value state, Off, Blind, Preview, programmer parts and full encoder banks remain future work.
-- Preset pools store absolute attribute values and apply compatible semantic attributes to selected fixtures. Recipe/reference presets, preset references inside cues, per-fixture transforms and preset playback faders remain future work.
+- Preset pools store absolute attribute values and apply compatible semantic attributes to selected fixtures. Shutter/strobe and fixture-control channels are deliberately excluded. Values are averaged across the captured source fixtures when applied as a palette; recipe/reference presets, preset references inside cues, per-fixture transforms and preset playback faders remain future work.
 - Executor assignments, page selection and fader positions remain browser-local, not shared as part of the show. Fader positions are restored from browser preferences when the playback dock mounts or a sequence is assigned; server-side fader state is in-memory. The UI prevents assigning the same sequence twice. Temp, Release, crossfade and server-side executor layouts are not implemented.
 - The fixture profile editor currently supports manually defined channel maps; it is not yet a comprehensive manufacturer fixture library.
 
