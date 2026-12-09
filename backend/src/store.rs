@@ -481,8 +481,15 @@ mod tests {
         .fetch_one(&pool)
         .await
         .unwrap();
+        let cue_delay_column: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pragma_table_info('cues') WHERE name='delay_seconds'"
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
 
-        assert_eq!(version, 5);
+        assert_eq!(version, 6);
+        assert_eq!(cue_delay_column, 1);
         assert_eq!(show_table, 1);
         assert_eq!(group_table, 1);
         assert_eq!(preset_table, 1);
