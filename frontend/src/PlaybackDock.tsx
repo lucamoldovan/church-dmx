@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, Bookmark, ChevronLeft, ChevronRight, Pause, Play, Square, Zap } from "lucide-react";
 import { api } from "./api";
 import type { CueSequenceSummary, Scene, SequencePlaybackState } from "./types";
@@ -54,6 +54,8 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
   const [feedback, setFeedback] = useState("PLAYBACK READY");
   const [levels, setLevels] = useState<Record<string, number>>(readLevels);
   const [flashing, setFlashing] = useState<Record<string, boolean>>({});
+  const flashingRef = useRef<Record<string, boolean>>({});
+  const flashQueue = useRef<Promise<void>>(Promise.resolve());
 
   function levelFor(id: string) { return levels[id] ?? 100; }
 
@@ -68,18 +70,22 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
     }
   }
 
-  async function setFlash(id: string, enabled: boolean) {
-    if (flashing[id] === enabled) return;
+  function setFlash(id: string, enabled: boolean) {
+    if (flashingRef.current[id] === enabled) return flashQueue.current;
+    flashingRef.current = { ...flashingRef.current, [id]: enabled };
     setFlashing(current => ({ ...current, [id]: enabled }));
-    try {
+    const task = flashQueue.current.then(async () => {
       await api.setSequenceFlash(id, enabled);
       setFeedback(enabled ? `FLASH · ${sequences.find(item => item.id === id)?.name ?? "SEQUENCE"}` : "FLASH RELEASED");
-    } catch (error) {
+    }).catch(error => {
+      flashingRef.current = { ...flashingRef.current, [id]: false };
       setFlashing(current => ({ ...current, [id]: false }));
       const message = error instanceof Error ? error.message : "FLASH COMMAND FAILED";
       setFeedback(`ERROR · ${message}`);
       onError(message);
-    }
+    });
+    flashQueue.current = task;
+    return task;
   }
 
   const assignedSequences = useMemo(
