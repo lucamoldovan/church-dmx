@@ -38,7 +38,7 @@ The implementation direction is to borrow operational concepts from grandMA3, Da
 - Executor assignments, page selection and fader positions persist in browser localStorage. Fader positions are reapplied to the backend when the playback dock mounts or a sequence is assigned.
 - Programmer attribute controls include numeric entry, increment/decrement and a range fader.
 - Effects workspace exposes waveform, target group, attribute, speed, size, center, phase offset, fixture spread and square duty controls.
-- Preset Pool supports Dimmer, Position, Color, Beam, Focus and All families; presets are stored in SQLite and applied by semantic attribute matching rather than raw DMX channel offsets.
+- Preset Pool supports Dimmer, Position, Color, Beam, Focus and All families; shutter/strobe and fixture-control channels are excluded. Presets are stored in SQLite and applied by semantic attribute matching rather than raw DMX channel offsets.
 
 ### Playback fader safety
 
