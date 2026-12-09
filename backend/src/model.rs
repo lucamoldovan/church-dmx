@@ -78,6 +78,8 @@ pub struct CueRecord {
     pub cue_number: u32,
     pub name: String,
     pub fade_seconds: f32,
+    #[serde(default)]
+    pub delay_seconds: f32,
     pub created_at: String,
     /// Sparse cue data: None means track the previous cue's value.
     pub values: std::collections::HashMap<String, Vec<Option<u8>>>,
@@ -99,6 +101,7 @@ pub struct CueSummary {
     pub cue_number: u32,
     pub name: String,
     pub fade_seconds: f32,
+    pub delay_seconds: f32,
     pub created_at: String,
 }
 
@@ -117,12 +120,16 @@ pub struct RecordCueInput {
     pub name: String,
     #[serde(default)]
     pub fade_seconds: f32,
+    #[serde(default)]
+    pub delay_seconds: f32,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct UpdateCueInput {
     pub name: String,
     pub fade_seconds: f32,
+    #[serde(default)]
+    pub delay_seconds: f32,
 }
 
 #[derive(Debug, Deserialize)]
