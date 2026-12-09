@@ -90,6 +90,10 @@ function App() {
   const [effectAttribute, setEffectAttribute] = useState<ChannelAttribute>("dimmer");
   const [effectSpeed, setEffectSpeed] = useState(0.5);
   const [effectSize, setEffectSize] = useState(0.5);
+  const [effectCenter, setEffectCenter] = useState(0.5);
+  const [effectPhase, setEffectPhase] = useState(0);
+  const [effectSpread, setEffectSpread] = useState(0.5);
+  const [effectDuty, setEffectDuty] = useState(0.5);
   const [groups, setGroups] = useState<FixtureGroup[]>([]);
   const [groupName, setGroupName] = useState("");
   const [groupFixtureIds, setGroupFixtureIds] = useState<string[]>([]);
@@ -423,10 +427,10 @@ function App() {
         waveform: effectWaveform,
         speed_hz: effectSpeed,
         size: effectSize,
-        center: 0.5,
-        phase_offset: 0,
-        phase_spread: 0.5,
-        duty_cycle: 0.5,
+        center: effectCenter,
+        phase_offset: effectPhase,
+        phase_spread: effectSpread,
+        duty_cycle: effectDuty,
         seed: Math.floor(Date.now())
       }
     }));
@@ -619,7 +623,14 @@ function App() {
               <label className="field"><span>Waveform</span><select value={effectWaveform} onChange={e => setEffectWaveform(e.target.value as EffectWaveform)}>{(["sine", "triangle", "saw", "square", "step", "random"] as EffectWaveform[]).map(w => <option key={w} value={w}>{w[0].toUpperCase() + w.slice(1)}</option>)}</select></label>
               <label className="field"><span>Attribute</span><select value={effectAttribute} onChange={e => setEffectAttribute(e.target.value as ChannelAttribute)}>{(["dimmer", "intensity", "red", "green", "blue", "white", "amber", "uv", "cyan", "magenta", "lime", "warm_white", "cold_white", "pan", "tilt"] as ChannelAttribute[]).map(a => <option key={a} value={a}>{a[0].toUpperCase() + a.slice(1)}</option>)}</select></label>
               <label className="field"><span>Speed (Hz)</span><input type="number" min="0.01" max="20" step="0.05" value={effectSpeed} onChange={e => setEffectSpeed(Math.max(0.01, Math.min(20, Number(e.target.value))))}/></label>
-              <label className="field"><span>Size</span><input type="number" min="0" max="1" step="0.05" value={effectSize} onChange={e => setEffectSize(Math.max(0, Math.min(1, Number(e.target.value))))}/></label>
+              <label className="field"><span>Size / Amplitude</span><input type="number" min="0" max="1" step="0.05" value={effectSize} onChange={e => setEffectSize(Math.max(0, Math.min(1, Number(e.target.value))))}/></label>
+            </div>
+            <div className="phaser-controls">
+              <div className="phaser-controls-head"><strong>PHASER PARAMETERS</strong><small>MODULATION · PHASE · DISTRIBUTION</small></div>
+              <label><span>Center <b>{Math.round(effectCenter * 100)}%</b></span><input type="range" min="0" max="1" step="0.01" value={effectCenter} onChange={e => setEffectCenter(Number(e.target.value))}/></label>
+              <label><span>Phase offset <b>{Math.round(effectPhase * 360)}°</b></span><input type="range" min="0" max="1" step="0.01" value={effectPhase} onChange={e => setEffectPhase(Number(e.target.value))}/></label>
+              <label><span>Fixture spread <b>{Math.round(effectSpread * 360)}°</b></span><input type="range" min="0" max="1" step="0.01" value={effectSpread} onChange={e => setEffectSpread(Number(e.target.value))}/></label>
+              <label><span>Square duty <b>{Math.round(effectDuty * 100)}%</b></span><input type="range" min="0.05" max="0.95" step="0.01" value={effectDuty} onChange={e => setEffectDuty(Number(e.target.value))}/></label>
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
               <button className="primary-button" disabled={busy || !status || !fixtures.some(f => f.channels.some(ch => ch.attribute === effectAttribute))} onClick={() => void startEffect()}><Zap size={15}/> Start on matching fixtures</button>
