@@ -127,7 +127,8 @@ pub async fn update_fixture(pool: &SqlitePool, fixture: &Fixture, previous: &Fix
             serde_json::from_str(&raw).context("invalid scene values JSON")?;
         if let Some(previous_values) = values.get(&fixture.id).cloned() {
             let remapped = fixture.channels.iter().map(|channel| {
-                previous.channels.iter().position(|old| old.attribute == channel.attribute)
+                previous.channels.iter().position(|old| old.attribute == channel.attribute && old.name == channel.name)
+                    .or_else(|| previous.channels.iter().position(|old| old.attribute == channel.attribute))
                     .and_then(|index| previous_values.get(index)).copied().unwrap_or(0)
             }).collect();
             values.insert(fixture.id.clone(), remapped);
@@ -144,7 +145,8 @@ pub async fn update_fixture(pool: &SqlitePool, fixture: &Fixture, previous: &Fix
             serde_json::from_str(&raw).context("invalid cue values JSON")?;
         if let Some(previous_values) = values.get(&fixture.id).cloned() {
             let remapped = fixture.channels.iter().map(|channel| {
-                previous.channels.iter().position(|old| old.attribute == channel.attribute)
+                previous.channels.iter().position(|old| old.attribute == channel.attribute && old.name == channel.name)
+                    .or_else(|| previous.channels.iter().position(|old| old.attribute == channel.attribute))
                     .and_then(|index| previous_values.get(index)).copied().unwrap_or(None)
             }).collect();
             values.insert(fixture.id.clone(), remapped);
