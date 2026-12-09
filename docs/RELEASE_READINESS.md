@@ -9,7 +9,7 @@ Implemented and covered by CI:
 - Sunday Mode and Show Builder workspaces sharing one engine.
 - Programmer/playback/effect attribute layers with HTP/LTP and Replace/Add/Multiply.
 - Fixture patching, basic channel attributes, fixture groups and group-targeted effects.
-- Scene snapshots and tracked cue sequences with GO/BACK/PAUSE/RESUME/STOP.
+- Scene snapshots and tracked cue sequences with GO/BACK/PAUSE/RESUME/STOP, plus stopped-state cue name/fade editing and cue deletion.
 - Persistent attribute-aware preset pools (Dimmer, Position, Color, Beam, Focus and All), with cross-fixture attribute matching and complete-show export/import.
 - Four-page executor bank (32 slots) with sequence GO/BACK/PAUSE/RESUME/STOP, independently resolved sequence faders, and momentary FLASH; faders scale intensity channels (or RGB emitters on RGB-only fixtures), never movement/control channels.
 - Programmer numeric encoder-style value entry, nudge controls and continuous sliders.
@@ -19,7 +19,7 @@ Implemented and covered by CI:
 - Additive SQLite migrations; the default database selection preserves the larger existing legacy database during the product rename.
 - Simulator-only output at a fixed 30 Hz cadence.
 
-The previous baseline at commit f07e224 passed frontend production build and backend tests. The preset-pool, executor-bank, programmer encoder and phaser-control work has been added; inspect the latest CI run before treating the current branch as verified.
+The previous baseline at commit f07e224 passed frontend production build and backend tests. The preset-pool, executor-bank, programmer encoder, phaser-control, cue-sheet editing and atomic show/grid import work has been added. Check the latest CI run before treating any newer commit as verified.
 
 ## Do not use this build to drive real fixtures yet
 
