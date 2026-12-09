@@ -53,7 +53,16 @@ pub async fn initialize(pool: &SqlitePool) -> anyhow::Result<()> {
         tx.commit().await?;
         version = 4;
     }
-    if version > 4 {
+    if version < 5 {
+        let mut tx = pool.begin().await?;
+        sqlx::query("CREATE TABLE IF NOT EXISTS presets (id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, family TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, values_json TEXT NOT NULL)").execute(&mut *tx).await?;
+        sqlx::query("CREATE INDEX IF NOT EXISTS idx_presets_family_name ON presets(family,name)").execute(&mut *tx).await?;
+        sqlx::query("INSERT OR IGNORE INTO schema_migrations(version) VALUES (5)").execute(&mut *tx).await?;
+        sqlx::query("PRAGMA user_version = 5").execute(&mut *tx).await?;
+        tx.commit().await?;
+        version = 5;
+    }
+    if version > 5 {
         anyhow::bail!("Database schema version {} is newer than this server supports", version);
     }
     Ok(())
@@ -314,6 +323,43 @@ pub async fn delete_scene(pool: &SqlitePool, id: &str) -> anyhow::Result<bool> {
     let result = sqlx::query("DELETE FROM scenes WHERE id=?").bind(id).execute(pool).await?;
     Ok(result.rows_affected() > 0)
 }
+
+pub async fn load_presets(pool: &SqlitePool) -> anyhow::Result<Vec<crate::model::PresetRecord>> {
+    let rows = sqlx::query("SELECT id,name,family,created_at,updated_at,values_json FROM presets ORDER BY family,name")
+        .fetch_all(pool).await?;
+    rows.into_iter().map(|row| {
+        let raw: String = row.try_get("values_json")?;
+        Ok(crate::model::PresetRecord {
+            id: row.try_get("id")?,
+            name: row.try_get("name")?,
+            family: row.try_get("family")?,
+            created_at: row.try_get("created_at")?,
+            updated_at: row.try_get("updated_at")?,
+            values: serde_json::from_str(&raw).context("invalid preset values JSON")?,
+        })
+    }).collect()
+}
+
+pub async fn insert_preset(pool: &SqlitePool, preset: &crate::model::PresetRecord) -> anyhow::Result<()> {
+    sqlx::query("INSERT INTO presets (id,name,family,created_at,updated_at,values_json) VALUES (?,?,?,?,?,?)")
+        .bind(&preset.id).bind(&preset.name).bind(&preset.family)
+        .bind(&preset.created_at).bind(&preset.updated_at)
+        .bind(serde_json::to_string(&preset.values)?).execute(pool).await?;
+    Ok(())
+}
+
+pub async fn update_preset(pool: &SqlitePool, preset: &crate::model::PresetRecord) -> anyhow::Result<bool> {
+    let result = sqlx::query("UPDATE presets SET name=?,family=?,updated_at=?,values_json=? WHERE id=?")
+        .bind(&preset.name).bind(&preset.family).bind(&preset.updated_at)
+        .bind(serde_json::to_string(&preset.values)?).bind(&preset.id).execute(pool).await?;
+    Ok(result.rows_affected() > 0)
+}
+
+pub async fn delete_preset(pool: &SqlitePool, id: &str) -> anyhow::Result<bool> {
+    let result = sqlx::query("DELETE FROM presets WHERE id=?").bind(id).execute(pool).await?;
+    Ok(result.rows_affected() > 0)
+}
+
 
 
 #[cfg(test)]
