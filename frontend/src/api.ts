@@ -33,6 +33,8 @@ export const api = {
     request<SequencePlaybackState>(`/api/sequences/${encodeURIComponent(id)}/transport`, { method: "POST", body: JSON.stringify({ action }) }),
   setSequenceLevel: (id: string, level: number) =>
     request<void>(`/api/sequences/${encodeURIComponent(id)}/level`, { method: "PUT", body: JSON.stringify({ level }) }),
+  setSequenceFlash: (id: string, enabled: boolean) =>
+    request<void>(`/api/sequences/${encodeURIComponent(id)}/flash`, { method: "POST", body: JSON.stringify({ enabled }) }),
   deleteSequence: (id: string) =>
     request<void>(`/api/sequences/${encodeURIComponent(id)}`, { method: "DELETE" }),
   groups: () => request<FixtureGroup[]>("/api/groups"),
