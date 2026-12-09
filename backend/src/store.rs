@@ -544,6 +544,15 @@ mod tests {
             }],
             presets: None,
         };
+        let existing_preset = crate::model::PresetRecord {
+            id: "warm-palette".into(), name: "Warm Palette".into(), family: "color".into(),
+            created_at: now.clone(), updated_at: now.clone(),
+            values: std::collections::HashMap::from([
+                ("old".into(), std::collections::HashMap::from([("red".into(), 210), ("blue".into(), 30)]))
+            ]),
+        };
+        insert_preset(&pool, &existing_preset).await.unwrap();
+
         replace_show(&pool, &show).await.unwrap();
         let fixtures = load_fixtures(&pool).await.unwrap();
         let scenes = load_scenes(&pool).await.unwrap();
@@ -553,6 +562,11 @@ mod tests {
         assert_eq!(scenes[0].name, "Welcome");
         assert_eq!(groups[0].name, "Front");
         assert_eq!(sequences[0].cue_count, 1);
+        // Importing an older v1 show with no preset field must preserve the
+        // separately stored pool instead of silently deleting user palettes.
+        let presets = load_presets(&pool).await.unwrap();
+        assert_eq!(presets.len(), 1);
+        assert_eq!(presets[0].name, "Warm Palette");
     }
 
     #[tokio::test]
