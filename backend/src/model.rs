@@ -43,6 +43,11 @@ impl FixtureInput {
     }
 }
 
+#[derive(Debug, Deserialize)]
+pub struct PatchImportInput {
+    pub fixtures: Vec<FixtureInput>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct SceneSummary { pub id: String, pub name: String, pub created_at: String }
 
