@@ -338,3 +338,11 @@ button:disabled{cursor:not-allowed;opacity:.42}
 .desk-status-line { display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:7px 9px; background:#0d1012; border-top:1px solid #30383e; }
 @media(max-width:850px) { .desk-channel-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } .desk-danger { margin-left:0; } }
 @media(max-width:520px) { .desk-channel-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .desk-toolbar { align-items:flex-start; } .desk-mode-switch { width:100%; } .desk-mode-switch button { flex:1; } }
+
+.desk-table-head,.desk-fixture-row { grid-template-columns:minmax(145px,190px) minmax(0,1fr) 48px; }
+.desk-fixture-channel-bank { display:flex; gap:5px; overflow-x:auto; padding:2px 0 6px; }
+.desk-fixture-channel { flex:0 0 74px; display:flex; flex-direction:column; align-items:center; gap:5px; padding:5px 4px; background:#111518; border:1px solid #2e363c; }
+.desk-fixture-channel span { width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#aab3ba; text-align:center; font:8px var(--mono); }
+.desk-fixture-channel input { writing-mode:vertical-lr; direction:rtl; appearance:slider-vertical; width:24px; height:65px; accent-color:#d1a04d; }
+.desk-fixture-channel b { color:#e0c17f; font:10px var(--mono); }
+.desk-fixture-channel button { width:100%; padding:3px; color:#89939b; background:#20262b; border:1px solid #394148; font:8px var(--mono); }
