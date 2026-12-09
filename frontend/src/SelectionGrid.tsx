@@ -150,10 +150,12 @@ export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Prop
     void commit(positions.map(p => movingSet.has(p.fixture_id) ? { ...p, x: p.x + dx, y: p.y + dy, z: p.z + dz } : p));
   }
 
-  function addSelection(ids: string[]) {
-    const next = [...selectedIds];
-    ids.forEach(id => { if (!next.includes(id)) next.push(id); });
-    onSelectionChange(next);
+  function stepFixture(direction: -1 | 1) {
+    const ordered = visible.slice().sort((a, b) => a.y - b.y || a.x - b.x).map(p => p.fixture_id);
+    if (!ordered.length) return;
+    const current = selectedIds[0];
+    const index = Math.max(0, ordered.indexOf(current));
+    onSelectionChange([ordered[(index + direction + ordered.length) % ordered.length]]);
   }
 
   const allZ = [...new Set(positions.map(p => p.z))].sort((a, b) => a - b);
@@ -216,7 +218,7 @@ export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Prop
         <button onClick={() => onSelectionChange(fixtures.filter(f => !selectedIds.includes(f.id)).map(f => f.id))}>INVERT</button>
         <button onClick={() => onSelectionChange(selectedIds.filter((_, i) => i % 2 === 0))}>ODD</button>
         <button onClick={() => onSelectionChange(selectedIds.filter((_, i) => i % 2 === 1))}>EVEN</button>
-        <button onClick={() => onSelectionChange(selectedIds.length ? [selectedIds[(selectedIds.length - 1 + fixtures.length) % selectedIds.length]] : fixtures[0] ? [fixtures[0].id] : [])}>LAST</button>
+        <button onClick={() => stepFixture(-1)}>PREV</button><button onClick={() => stepFixture(1)}>NEXT</button>
       </div>
       <div className="grid-matricks">
         <span className="eyebrow">MATRICKS · SELECTION DISTRIBUTION</span>
