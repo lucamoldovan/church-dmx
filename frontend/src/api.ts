@@ -60,8 +60,8 @@ export const api = {
       method: "PUT", body: JSON.stringify({ value })
     }),
   scenes: () => request<Scene[]>("/api/scenes"),
-  recordScene: (name: string) =>
-    request<Scene>("/api/scenes", { method: "POST", body: JSON.stringify({ name }) }),
+  recordScene: (name: string, fixture_ids: string[] = []) =>
+    request<Scene>("/api/scenes", { method: "POST", body: JSON.stringify({ name, fixture_ids }) }),
   deleteScene: (id: string) =>
     request<void>(`/api/scenes/${encodeURIComponent(id)}`, { method: "DELETE" }),
   recallScene: (id: string, fade_seconds: number) =>
