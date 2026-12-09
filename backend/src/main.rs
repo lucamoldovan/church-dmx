@@ -250,6 +250,16 @@ fn validate_show_file(show: &ShowFile) -> Result<(), ApiError> {
         fixtures.insert(validated.id.clone(), validated);
     }
 
+    let mut grid_ids = HashSet::new();
+    let mut grid_cells = HashSet::new();
+    for position in &show.grid_positions {
+        if !fixtures.contains_key(&position.fixture_id) || !grid_ids.insert(&position.fixture_id)
+            || !grid_cells.insert((position.x, position.y, position.z))
+            || position.x.abs() > 10000 || position.y.abs() > 10000 || position.z.abs() > 10000 {
+            return Err(ApiError::bad_request("Show file contains an invalid Selection Grid layout"));
+        }
+    }
+
     let mut scene_ids = HashSet::new();
     for scene in &show.scenes {
         if scene.name.trim().is_empty() || scene.name.len() > 64 || !scene_ids.insert(&scene.id) {
@@ -360,7 +370,11 @@ async fn import_show(
     engine.sequence_targets.clear();
     engine.sequence_fade_seconds.clear();
     engine.sequence_paused.clear();
+    let imported_fixtures = show.fixtures.clone();
+    let imported_grid = show.grid_positions.clone();
     drop(engine);
+    sqlx::query("DELETE FROM fixture_grid_positions").execute(&state.pool).await.map_err(ApiError::internal)?;
+    grid::save(&state.pool, &imported_fixtures, imported_grid).await?;
     publish(&state, "show.imported").await;
     Ok(health(State(state)).await)
 }
