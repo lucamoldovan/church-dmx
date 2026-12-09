@@ -107,6 +107,8 @@ function App() {
   const [editingCueId, setEditingCueId] = useState("");
   const [editingCueName, setEditingCueName] = useState("");
   const [editingCueFade, setEditingCueFade] = useState(2);
+  const [editingCueDelay, setEditingCueDelay] = useState(0);
+  const [cueDelay, setCueDelay] = useState(0);
   const [commandText, setCommandText] = useState("");
   const [commandFeedback, setCommandFeedback] = useState("READY — type HELP for available commands.");
   const [commandHistory, setCommandHistory] = useState<string[]>([]);
@@ -387,7 +389,7 @@ function App() {
   async function recordCue() {
     if (!selectedSequenceId || !cueName.trim()) return;
     await run(async () => {
-      await api.recordCue(selectedSequenceId, cueName.trim(), fade);
+      await api.recordCue(selectedSequenceId, cueName.trim(), fade, cueDelay);
       setCueName("");
       const document = await api.sequence(selectedSequenceId);
       setSequenceDocument(document);
@@ -399,12 +401,13 @@ function App() {
     setEditingCueId(cue.id);
     setEditingCueName(cue.name);
     setEditingCueFade(cue.fade_seconds);
+    setEditingCueDelay(cue.delay_seconds);
   }
 
   async function saveCueEdit() {
     if (!selectedSequenceId || !editingCueId || !editingCueName.trim()) return;
     await run(async () => {
-      await api.updateCue(selectedSequenceId, editingCueId, editingCueName.trim(), editingCueFade);
+      await api.updateCue(selectedSequenceId, editingCueId, editingCueName.trim(), editingCueFade, editingCueDelay);
       const document = await api.sequence(selectedSequenceId);
       setSequenceDocument(document);
       setSequencePlayback(document.playback);
@@ -621,6 +624,7 @@ function App() {
               </div>
               <div className="record-row cue-record-row">
                 <input value={cueName} onChange={e => setCueName(e.target.value)} placeholder="Cue name (e.g. Worship intro)…" maxLength={64}/>
+                <label className="cue-timing-input">DELAY <input aria-label="Cue delay seconds" type="number" min="0" max="60" step="0.1" value={cueDelay} onChange={e => setCueDelay(Math.max(0, Math.min(60, Number(e.target.value))))}/> s</label>
                 <button className="primary-button" disabled={busy || !cueName.trim() || fixtures.length === 0} onClick={() => void recordCue()}><Save size={15}/> Record cue</button>
               </div>
               {sequenceDocument.cues.length === 0 ? <div className="empty-state compact">Set your fixtures to the first look, then record Cue 1. Change only what should be different before recording the next cue — unchanged values track automatically.</div> :
@@ -629,10 +633,11 @@ function App() {
                   {editingCueId === cue.id ? <>
                     <input className="cue-edit-name" aria-label="Cue name" value={editingCueName} maxLength={64} onChange={event => setEditingCueName(event.target.value)}/>
                     <input className="cue-edit-fade" aria-label="Cue fade seconds" type="number" min="0" max="60" step="0.1" value={editingCueFade} onChange={event => setEditingCueFade(Math.max(0, Math.min(60, Number(event.target.value))))}/>
+                    <input className="cue-edit-delay" aria-label="Cue delay seconds" type="number" min="0" max="60" step="0.1" value={editingCueDelay} onChange={event => setEditingCueDelay(Math.max(0, Math.min(60, Number(event.target.value))))}/>
                     <button className="cue-action" disabled={busy || !editingCueName.trim() || sequencePlayback?.current_cue_number != null} onClick={() => void saveCueEdit()}>SAVE</button>
                     <button className="cue-action" onClick={() => setEditingCueId("")}>CANCEL</button>
                   </> : <>
-                    <span>{cue.name}</span><small>{cue.fade_seconds.toFixed(1)}s</small>
+                    <span>{cue.name}</span><small>D {cue.delay_seconds.toFixed(1)}s · F {cue.fade_seconds.toFixed(1)}s</small>
                     {sequencePlayback?.current_cue_number === cue.cue_number && <em>{sequencePlayback.paused ? "PAUSED" : "LIVE"}</em>}
                     <button className="cue-action" disabled={busy || sequencePlayback?.current_cue_number != null} title="Edit cue name and fade" onClick={() => beginCueEdit(cue)}><Pencil size={11}/> EDIT</button>
                     <button className="cue-action danger" disabled={busy || sequencePlayback?.current_cue_number != null} title="Delete cue" onClick={() => void removeCue(cue)}><Trash2 size={11}/> DELETE</button>
