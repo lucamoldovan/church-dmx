@@ -355,7 +355,7 @@ async fn import_show(
     engine.sequence_paused.clear();
     drop(engine);
     publish(&state, "show.imported").await;
-    health(State(state)).await.map(Json)
+    Ok(health(State(state)).await)
 }
 
 async fn list_groups(State(state): State<AppState>) -> Result<Json<Vec<FixtureGroup>>, ApiError> {
