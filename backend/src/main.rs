@@ -1,5 +1,6 @@
 mod model;
 mod store;
+mod grid;
 mod engine;
 pub mod busking;
 pub mod effects;
@@ -74,6 +75,7 @@ async fn main() -> anyhow::Result<()> {
     std::fs::create_dir_all("data")?;
     let pool = store::connect(&database_url).await?;
     store::initialize(&pool).await?;
+    grid::initialize(&pool).await?;
 
     let fixtures = store::load_fixtures(&pool).await?;
     let mut engine = EngineState {
@@ -103,6 +105,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/show/import", post(import_show))
         .route("/api/snapshot", get(dashboard_snapshot))
         .route("/api/fixtures", get(list_fixtures).post(create_fixture))
+        .route("/api/grid", get(grid::get_grid).put(grid::put_grid))
         .route("/api/fixtures/import", post(import_fixtures))
         .route("/api/groups", get(list_groups).post(create_group))
         .route("/api/groups/{id}", put(update_group).delete(delete_group))
