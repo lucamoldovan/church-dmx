@@ -17,7 +17,7 @@ The implementation direction is to borrow operational concepts from grandMA3, Da
 ### Engine and persistence
 
 - React + TypeScript frontend and Rust/Axum/Tokio backend.
-- SQLite persistence with additive schema migrations through version 5.
+- SQLite persistence with additive schema migrations through version 6.
 - Fixture patching with universe/address validation and overlap rejection.
 - Fixture groups and persistent Selection Grid positions.
 - Scene snapshots, cue sequences, sparse cue tracking and GO/BACK/PAUSE/RESUME/STOP.
