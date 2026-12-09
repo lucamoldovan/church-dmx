@@ -353,7 +353,7 @@ pub async fn replace_show(pool: &SqlitePool, show: &ShowFile) -> anyhow::Result<
             .bind(&sequence.sequence.created_at).bind(&sequence.sequence.updated_at)
             .execute(&mut *tx).await?;
         for cue in &sequence.cues {
-            sqlx::query("INSERT INTO cues (id,sequence_id,cue_number,name,fade_seconds,created_at,values_json) VALUES (?,?,?,?,?,?,?)")
+            sqlx::query("INSERT INTO cues (id,sequence_id,cue_number,name,fade_seconds,delay_seconds,created_at,values_json) VALUES (?,?,?,?,?,?,?,?)")
                 .bind(&cue.id).bind(&cue.sequence_id).bind(cue.cue_number as i64)
                 .bind(&cue.name).bind(cue.fade_seconds).bind(cue.delay_seconds).bind(&cue.created_at)
                 .bind(serde_json::to_string(&cue.values)?).execute(&mut *tx).await?;
