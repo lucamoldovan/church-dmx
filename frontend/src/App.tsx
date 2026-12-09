@@ -71,6 +71,7 @@ function App() {
   const [profileName, setProfileName] = useState(profiles[0].name);
   const [activeTab, setActiveTab] = useState<"fixtures" | "universes">("fixtures");
   const [activeWorkspace, setActiveWorkspace] = useState<"sunday" | "builder">("sunday");
+  const [focusSection, setFocusSection] = useState<string | null>(null);
   const [effects, setEffects] = useState<EffectSummary[]>([]);
   const [effectWaveform, setEffectWaveform] = useState<EffectWaveform>("sine");
   const [effectAttribute, setEffectAttribute] = useState<ChannelAttribute>("dimmer");
@@ -163,6 +164,12 @@ function App() {
       socket?.close();
     };
   }, [refresh]);
+
+  useEffect(() => {
+    if (activeWorkspace !== "builder" || !focusSection) return;
+    window.requestAnimationFrame(() => document.getElementById(focusSection)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    setFocusSection(null);
+  }, [activeWorkspace, focusSection]);
 
   useEffect(() => {
     if (!selectedSequenceId) {
@@ -263,8 +270,17 @@ function App() {
       const confirmed = window.confirm("Import this show and replace the current patch, scenes, groups and cue sequences? Export a backup first if you need to keep the current show.");
       if (!confirmed) return;
       await run(() => api.importShow(show));
-      setSequenceDocument(null);
-      setSequencePlayback(null);
+      const refreshed = await api.snapshot();
+      const nextSequenceId = refreshed.sequences[0]?.id ?? "";
+      setSelectedSequenceId(nextSequenceId);
+      if (nextSequenceId) {
+        const document = await api.sequence(nextSequenceId);
+        setSequenceDocument(document);
+        setSequencePlayback(document.playback);
+      } else {
+        setSequenceDocument(null);
+        setSequencePlayback(null);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not import the show file.");
     }
@@ -379,10 +395,10 @@ function App() {
         <button className={activeWorkspace === "sunday" ? "nav-item active" : "nav-item"} onClick={() => setActiveWorkspace("sunday")}><Zap size={17}/> Sunday Mode</button>
         <button className={activeWorkspace === "builder" ? "nav-item active" : "nav-item"} onClick={() => setActiveWorkspace("builder")}><SlidersHorizontal size={17}/> Show Builder</button>
         <div className="side-label" style={{ marginTop: 22 }}>BUILDER TOOLS</div>
-        <button className="nav-item" onClick={() => setActiveWorkspace("builder")}><Lightbulb size={17}/> Fixtures & patch</button>
-        <button className="nav-item" onClick={() => setActiveWorkspace("builder")}><Users size={17}/> Fixture groups</button>
-        <button className="nav-item" onClick={() => setActiveWorkspace("builder")}><Zap size={17}/> Scenes & cues</button>
-        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setActiveTab("universes"); }}><Radio size={17}/> DMX monitor</button>
+        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setActiveTab("fixtures"); setFocusSection("fixture-panel"); }}><Lightbulb size={17}/> Fixtures & patch</button>
+        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setFocusSection("groups-panel"); }}><Users size={17}/> Fixture groups</button>
+        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setFocusSection("sequences-panel"); }}><Zap size={17}/> Scenes & cues</button>
+        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setActiveTab("universes"); setFocusSection("fixture-panel"); }}><Radio size={17}/> DMX monitor</button>
         <div className="sidebar-bottom"><div className="transport-chip"><span className="live-dot"/><span>SIMULATOR OUTPUT</span></div><p>Physical output is disabled until your USB interface is identified and tested.</p></div>
       </aside>
 
