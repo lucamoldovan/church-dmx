@@ -6,7 +6,7 @@ This document records the current operator-facing console structure and distingu
 
 - A persistent navigation rail switches between Live, Simple Desk, Patch, Fixture Grid, Programmer, Presets, Sequences, Scenes, Effects, and DMX Output workspaces.
 - The system bar exposes engine connectivity, transport type, Grand Master, Blackout, and refresh.
-- The bottom playback bank contains 32 assignable on-screen executors (101–132) across four pages of eight. Sequence assignments support GO/BACK/PAUSE/RESUME/STOP, independent 0–100% faders resolved before HTP/LTP arbitration, and momentary FLASH. A sequence can occupy only one executor slot at a time.
+- The bottom playback bank contains 32 assignable on-screen executors (101–132) across four pages of eight. Sequence assignments support GO/BACK/PAUSE/RESUME/STOP, independent 0–100% faders resolved before HTP/LTP arbitration, and momentary FLASH. Executor cue lamps/readouts refresh while assigned sequences are active, including transport changes made from the sequence sheet. FLASH is released on pointer cancellation, lost pointer capture, keyboard release, window blur, hidden tab, page change, or unmount. A sequence can occupy only one executor slot at a time.
 - Executor assignments, page selection, and fader positions are saved in the current browser profile. Saved sequence fader positions are reapplied to the backend when assigned. A scene assignment recalls the scene using the configured fade time; a sequence assignment supports Go, Back, Pause/Resume, Stop, level, and momentary Flash.
 - The command line remains available in each workspace.
 
@@ -20,7 +20,7 @@ This document records the current operator-facing console structure and distingu
 | Fixture Grid | Ordered fixture selection, layout setup, Z layers, zoom |
 | Programmer | Multi-fixture attribute editing using supported patched attributes |
 | Presets | Persistent Dimmer, Position, Color, Beam, Focus and All attribute pools; store, update, apply to selected fixtures and delete |
-| Sequences | Create sequences, record cues, edit cue names/fades/delays, delete cues while stopped, and sequence transport |
+| Sequences | Create sequences, record sparse tracked cues, edit cue names/fade/delay timings, delete cues while stopped, and sequence transport. Cue delay is applied before the cue's fade begins. |
 | Scenes | Record, recall and delete scene objects |
 | Effects | Create and stop supported simulator effects |
 | DMX Output | Inspect the current universe/channel output values |
@@ -39,10 +39,18 @@ This is an actively developed console foundation, not a finished replacement for
 
 - Output is still simulator-only; no Art-Net, sACN, or USB DMX transmission is enabled.
 - The playback dock has 32 browser-local executor slots across four pages. Sequence slots support GO/BACK/PAUSE/RESUME/STOP, independent 0–100% faders and momentary FLASH. Scene slots recall scenes but do not yet have independent faders. Temp/Release, crossfade, server-side layouts and independent instances of the same sequence are not implemented.
+- Cue tracking is sparse at the channel level and each cue supports one cue-wide delay and fade. Multi-part cues with independent part timing, per-attribute timing, follow/ wait triggers, and tracking modes are not implemented yet.
 - Programmer attributes have numeric encoder-style entry, increment/decrement nudges and a continuous slider. Active/inactive value state, Off, Blind, Preview, programmer parts and full encoder banks remain future work.
 - Preset pools store absolute attribute values and apply compatible semantic attributes to selected fixtures. Recipe/reference presets, preset references inside cues, per-fixture transforms and preset playback faders remain future work.
 - Executor assignments, page selection and fader positions remain browser-local, not shared as part of the show. Fader positions are restored from browser preferences when the playback dock mounts or a sequence is assigned; server-side fader state is in-memory. The UI prevents assigning the same sequence twice. Temp, Release, crossfade and server-side executor layouts are not implemented.
 - The fixture profile editor currently supports manually defined channel maps; it is not yet a comprehensive manufacturer fixture library.
+
+## Audit notes
+
+- Playback handlers and the show-import lock/ownership path were reviewed and corrected; the fixes are covered by the backend CI compile/test path.
+- Cue delay timing is stored in an additive SQLite schema migration (version 6). Existing cues migrate with a zero-second delay, and legacy show JSON omitting the field deserializes as zero.
+- The executor dock now polls assigned sequence playback state once per second so the sequence sheet and executor bank do not drift apart.
+- Do not interpret simulator frame counts as proof of physical DMX transmission. The simulator remains the only configured output transport.
 
 ## Verification
 
