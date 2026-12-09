@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import type { Fixture } from "./types";
 
@@ -15,6 +15,8 @@ export function ProgrammerPanel({ fixtures, selectedIds, onApplied }: Props) {
   const [values, setValues] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const pendingWrites = useRef(0);
+  const writeQueues = useRef<Record<string, Promise<void>>>({});
   const selected = useMemo(() => fixtures.filter(f => selectedIds.includes(f.id)), [fixtures, selectedIds]);
   useEffect(() => { setValues({}); }, [selectedIds]);
   const attributes = useMemo(() => {
@@ -29,17 +31,27 @@ export function ProgrammerPanel({ fixtures, selectedIds, onApplied }: Props) {
   }
   async function apply(attribute: string, value: number) {
     setValues(current => ({ ...current, [attribute]: value }));
+    pendingWrites.current += 1;
     setBusy(true);
-    try {
+    const previous = writeQueues.current[attribute] ?? Promise.resolve();
+    const next = previous.catch(() => undefined).then(async () => {
       await Promise.all(selected.flatMap(f => f.channels.map((channel, index) =>
         channel.attribute === attribute ? api.setChannel(f.id, index, value) : Promise.resolve(undefined)
       )));
+    });
+    writeQueues.current[attribute] = next;
+    try {
+      await next;
       setFeedback("PROGRAMMER VALUES UPDATED");
       onApplied();
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Could not update selected fixtures");
-    } finally { setBusy(false); }
+    } finally {
+      pendingWrites.current = Math.max(0, pendingWrites.current - 1);
+      setBusy(pendingWrites.current > 0);
+    }
   }
+
   return <section className="panel programmer-panel">
     <div className="panel-header">
       <div><span className="eyebrow">LIVE PROGRAMMER · TEMPORARY VALUES</span><h3>Programmer</h3></div>
