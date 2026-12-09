@@ -190,14 +190,15 @@ impl LayerStore {
 
     /// Remove one owner's value from one fixture attribute only.
     pub fn remove_attribute_owner(&mut self, key: &AttributeKey, owner_id: &str) -> bool {
-        let mut removed = false;
-        if let Some(layers) = self.by_attribute.get_mut(key) {
+        let (removed, empty) = if let Some(layers) = self.by_attribute.get_mut(key) {
             let before = layers.len();
             layers.retain(|layer| layer.owner_id != owner_id);
-            removed = layers.len() != before;
-            if layers.is_empty() {
-                self.by_attribute.remove(key);
-            }
+            (layers.len() != before, layers.is_empty())
+        } else {
+            (false, false)
+        };
+        if empty {
+            self.by_attribute.remove(key);
         }
         removed
     }
