@@ -1536,6 +1536,20 @@ mod patch_tests {
     }
 
     #[test]
+    fn preset_validation_rejects_strobe_and_fixture_control_channels() {
+        for attribute in ["shutter", "control"] {
+            let input = PresetInput {
+                name: "Unsafe".into(), family: "all".into(),
+                values: HashMap::from([(
+                    "front".into(),
+                    HashMap::from([(attribute.to_string(), 255)]),
+                )]),
+            };
+            assert!(validate_preset(input, "preset".into(), "now".into(), "now".into()).is_err());
+        }
+    }
+
+    #[test]
     fn rejects_overlapping_fixture_addresses_in_same_universe() {
         let existing = fixture("existing", 10, 4);
         let fixtures = HashMap::from([(existing.id.clone(), existing)]);
