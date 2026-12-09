@@ -62,11 +62,11 @@ struct EngineState {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
-        .with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "church_dmx_server=info,tower_http=info".into()))
+        .with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "kavora_engine=info,tower_http=info".into()))
         .init();
 
     let database_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "sqlite://data/church-dmx.sqlite?mode=rwc".into());
+        .unwrap_or_else(|_| "sqlite://data/kavora.sqlite?mode=rwc".into());
     std::fs::create_dir_all("data")?;
     let pool = store::connect(&database_url).await?;
     store::initialize(&pool).await?;
@@ -123,7 +123,7 @@ async fn main() -> anyhow::Result<()> {
     let address: SocketAddr = std::env::var("BIND_ADDRESS")
         .unwrap_or_else(|_| "127.0.0.1:8787".into()).parse()?;
     let listener = tokio::net::TcpListener::bind(address).await?;
-    info!("Church DMX API listening on http://{}", listener.local_addr()?);
+    info!("KAVORA engine listening on http://{}", listener.local_addr()?);
     axum::serve(listener, app).await?;
     Ok(())
 }
