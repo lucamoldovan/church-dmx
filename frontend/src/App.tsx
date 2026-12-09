@@ -94,6 +94,7 @@ function App() {
     let socket: WebSocket | null = null;
     let reconnectTimer = 0;
     let fallbackTimer = 0;
+    let refreshTimer = 0;
     let retryDelay = 500;
     let stopped = false;
 
@@ -106,6 +107,13 @@ function App() {
       if (fallbackTimer) window.clearInterval(fallbackTimer);
       fallbackTimer = 0;
     };
+    const queueRefresh = () => {
+      if (refreshTimer) window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = 0;
+        void refresh();
+      }, 80);
+    };
     const connect = () => {
       if (stopped) return;
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -115,7 +123,7 @@ function App() {
         stopFallback();
         void refresh();
       };
-      socket.onmessage = () => { void refresh(); };
+      socket.onmessage = queueRefresh;
       socket.onerror = () => socket?.close();
       socket.onclose = () => {
         startFallback();
@@ -132,6 +140,7 @@ function App() {
       stopped = true;
       stopFallback();
       window.clearTimeout(reconnectTimer);
+      window.clearTimeout(refreshTimer);
       socket?.close();
     };
   }, [refresh]);
