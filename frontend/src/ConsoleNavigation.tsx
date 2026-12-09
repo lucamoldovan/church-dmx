@@ -36,7 +36,7 @@ export function ConsoleNavigation({ active, onNavigate }: ConsoleNavigationProps
         </button>;
       })}
     </nav>
-    <div className="console-nav-bottom"><Command size={15}/><span>CTRL + K</span></div>
+    <div className="console-nav-bottom"><Command size={15}/><span>SHOW CONTROL</span></div>
   </aside>;
 }
 
