@@ -653,3 +653,15 @@ button:disabled{cursor:not-allowed;opacity:.42}
 .presets-panel .preset-inspector b{color:#e0c16e}
 .presets-panel .preset-empty{padding:18px 6px;text-align:center;color:#6d7983;font:8px var(--mono)}
 @media(max-width:720px){.presets-panel .preset-workbench{grid-template-columns:1fr}.presets-panel .preset-pool{max-height:190px;border-right:0;border-bottom:1px solid #303840}.presets-panel .preset-form-row{grid-template-columns:1fr}.presets-panel .preset-foot{flex-direction:column}}
+
+
+/* Compact phaser parameter bank — values are real engine inputs, not preview-only knobs. */
+.phaser-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:12px;padding:9px;background:#0a0e11;border:1px solid #303840}
+.phaser-controls-head{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding-bottom:6px;border-bottom:1px solid #303840}
+.phaser-controls-head strong{font:800 8px var(--mono);letter-spacing:.8px;color:#d9bd70}
+.phaser-controls-head small{font:7px var(--mono);letter-spacing:.4px;color:#6f7a84}
+.phaser-controls label{display:flex;flex-direction:column;gap:7px;min-width:0}
+.phaser-controls label span{display:flex;justify-content:space-between;gap:5px;color:#87939d;font:7px var(--mono);letter-spacing:.4px}
+.phaser-controls label b{color:#d9bd70;font-weight:700}
+.phaser-controls input{width:100%;margin:0;accent-color:#d6b45e}
+@media(max-width:900px){.phaser-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
