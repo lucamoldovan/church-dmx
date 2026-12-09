@@ -458,6 +458,7 @@ mod tests {
         let show = ShowFile {
             format: "kavora-show".into(), version: 1, exported_at: now.clone(),
             fixtures: vec![fixture("new", 20)],
+            grid_positions: vec![],
             scenes: vec![SceneRecord {
                 id: "scene".into(), name: "Welcome".into(), created_at: now.clone(),
                 values: std::collections::HashMap::from([("new".into(), vec![90])]),
