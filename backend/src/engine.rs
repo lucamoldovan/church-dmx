@@ -8,9 +8,11 @@ pub fn snapshots(fixtures: &HashMap<String, Fixture>, master: f32, blackout: boo
         for (index, channel) in fixture.channels.iter().enumerate() {
             let slot = fixture.address - 1 + index;
             if slot < 512 {
-                // Blackout affects intensity only. Pan, tilt, color and other attributes
-                // remain where they are, avoiding unintended fixture movement/reset.
-                let value = if channel.attribute == "dimmer" {
+                // Grand master and blackout affect all light-output attributes, including
+                // RGB fixtures that do not expose a separate dimmer channel. Movement and
+                // discrete control channels are left untouched.
+                let intensity = matches!(channel.attribute.as_str(), "dimmer" | "red" | "green" | "blue" | "white");
+                let value = if intensity {
                     if blackout { 0 } else { (channel.value as f32 * master).round() as u8 }
                 } else {
                     channel.value
@@ -41,7 +43,24 @@ mod tests {
     }
 
     #[test]
-    fn blackout_zeroes_intensity_without_resetting_other_attributes() {
+    fn grand_master_scales_rgb_channels_without_affecting_pan_or_shutter() {
+        let fixture = Fixture {
+            id: "rgb".into(), name: "RGB PAR".into(), universe: 1, address: 1,
+            channels: vec![
+                FixtureChannel { name: "Red".into(), attribute: "red".into(), value: 200 },
+                FixtureChannel { name: "Pan".into(), attribute: "pan".into(), value: 90 },
+                FixtureChannel { name: "Shutter".into(), attribute: "shutter".into(), value: 255 },
+            ],
+        };
+        let fixtures = HashMap::from([("rgb".into(), fixture)]);
+        let values = &snapshots(&fixtures, 0.5, false)[0].values;
+        assert_eq!(values[0], 100);
+        assert_eq!(values[1], 90);
+        assert_eq!(values[2], 255);
+    }
+
+    #[test]
+    fn blackout_zeroes_light_output_without_resetting_movement_or_controls() {
         let fixture = Fixture {
             id: "f1".into(), name: "Moving head".into(), universe: 1, address: 10,
             channels: vec![
@@ -54,7 +73,7 @@ mod tests {
         let values = &snapshots(&fixtures, 1.0, true)[0].values;
         assert_eq!(values[9], 120);
         assert_eq!(values[10], 0);
-        assert_eq!(values[11], 180);
+        assert_eq!(values[11], 0);
     }
 }
 
