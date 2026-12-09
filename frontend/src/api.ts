@@ -1,4 +1,4 @@
-import type { CueSequenceDocument, CueSequenceSummary, DashboardSnapshot, EffectSummary, EngineStatus, Fixture, FixtureGroup, Scene, SequencePlaybackState, UniverseSnapshot } from "./types";
+import type { CueSequenceDocument, CueSequenceSummary, DashboardSnapshot, EffectSummary, EngineStatus, Fixture, FixtureGroup, Scene, SequencePlaybackState, ShowFile, UniverseSnapshot } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
@@ -18,6 +18,9 @@ export const api = {
   fixtures: () => request<Fixture[]>("/api/fixtures"),
   importPatch: (fixtures: Omit<Fixture, "id">[]) =>
     request<Fixture[]>("/api/fixtures/import", { method: "POST", body: JSON.stringify({ fixtures }) }),
+  exportShow: () => request<ShowFile>("/api/show/export"),
+  importShow: (show: ShowFile) =>
+    request<EngineStatus>("/api/show/import", { method: "POST", body: JSON.stringify(show) }),
   sequences: () => request<CueSequenceSummary[]>("/api/sequences"),
   createSequence: (name: string) =>
     request<CueSequenceSummary>("/api/sequences", { method: "POST", body: JSON.stringify({ name }) }),
