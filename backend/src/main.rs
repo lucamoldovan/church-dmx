@@ -49,6 +49,10 @@ struct EngineState {
     layers: LayerStore,
     activation_order: u64,
     effects: HashMap<String, RunningEffect>,
+    sequence_positions: HashMap<String, usize>,
+    sequence_targets: HashMap<String, HashMap<String, Vec<u8>>>,
+    sequence_fade_seconds: HashMap<String, f32>,
+    sequence_paused: HashSet<String>,
     output: SimulatorOutput,
     blackout: bool,
     master: f32,
@@ -73,6 +77,10 @@ async fn main() -> anyhow::Result<()> {
         layers: LayerStore::default(),
         activation_order: 0,
         effects: HashMap::new(),
+        sequence_positions: HashMap::new(),
+        sequence_targets: HashMap::new(),
+        sequence_fade_seconds: HashMap::new(),
+        sequence_paused: HashSet::new(),
         output: SimulatorOutput::default(),
         blackout: false,
         master: 1.0,
@@ -97,6 +105,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/effects", get(list_effects).post(start_effect))
         .route("/api/effects/{id}", delete(stop_effect))
         .route("/api/universes", get(list_universes))
+        .route("/api/sequences", get(list_sequences).post(create_sequence))
+        .route("/api/sequences/{id}", get(get_sequence).delete(delete_sequence))
+        .route("/api/sequences/{id}/cues", post(record_cue))
+        .route("/api/sequences/{id}/transport", post(sequence_transport))
         .route("/api/scenes", get(list_scenes).post(record_scene))
         .route("/api/scenes/{id}", delete(delete_scene))
         .route("/api/scenes/{id}/recall", post(recall_scene))
@@ -176,11 +188,12 @@ async fn dashboard_snapshot(State(state): State<AppState>) -> Result<Json<Dashbo
         effects.sort_by(|a, b| a.id.cmp(&b.id));
         (status, fixtures, engine.output.latest_frames().to_vec(), effects)
     };
-    let (scenes, groups) = tokio::try_join!(
+    let (scenes, groups, sequences) = tokio::try_join!(
         store::load_scene_summaries(&state.pool),
-        store::load_groups(&state.pool)
+        store::load_groups(&state.pool),
+        store::list_sequences(&state.pool)
     ).map_err(ApiError::internal)?;
-    Ok(Json(DashboardSnapshot { status, fixtures, scenes, universes, effects, groups }))
+    Ok(Json(DashboardSnapshot { status, fixtures, scenes, universes, effects, groups, sequences }))
 }
 
 async fn health(State(state): State<AppState>) -> Json<EngineStatus> {
@@ -369,7 +382,6 @@ async fn delete_fixture(State(state): State<AppState>, Path(id): Path<String>) -
 async fn set_channel(State(state): State<AppState>, Path((id, index)): Path<(String, usize)>, Json(input): Json<ChannelValueInput>) -> Result<Json<Fixture>, ApiError> {
     let updated = {
         let mut engine = state.engine.write().await;
-        engine.fade_generation = engine.fade_generation.wrapping_add(1);
         let fixture = engine.fixtures.get(&id).cloned().ok_or_else(|| ApiError::not_found("Fixture not found"))?;
         let channel = fixture.channels.get(index).ok_or_else(|| ApiError::bad_request("Channel index is outside this fixture"))?;
         engine.activation_order = engine.activation_order.wrapping_add(1);
