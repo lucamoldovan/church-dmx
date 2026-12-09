@@ -205,11 +205,18 @@ async fn create_fixture(State(state): State<AppState>, Json(input): Json<Fixture
 }
 
 async fn update_fixture(State(state): State<AppState>, Path(id): Path<String>, Json(input): Json<FixtureInput>) -> Result<Json<Fixture>, ApiError> {
-    let fixture = input.into_fixture(id.clone())?;
+    let mut fixture = input.into_fixture(id.clone())?;
     {
         let mut engine = state.engine.write().await;
         engine.fade_generation = engine.fade_generation.wrapping_add(1);
-        if !engine.fixtures.contains_key(&id) { return Err(ApiError::not_found("Fixture not found")); }
+        let existing = engine.fixtures.get(&id).cloned().ok_or_else(|| ApiError::not_found("Fixture not found"))?;
+        // The editor only changes patch metadata. Never copy temporary live
+        // programmer/playback values back into the saved fixture definition.
+        for (index, channel) in fixture.channels.iter_mut().enumerate() {
+            channel.value = existing.channels.get(index)
+                .filter(|previous| previous.attribute == channel.attribute)
+                .map_or(0, |previous| previous.value);
+        }
         validate_patch(&engine.fixtures, &fixture, Some(&id))?;
         store::update_fixture(&state.pool, &fixture).await.map_err(ApiError::internal)?;
         engine.layers.remove_fixture(&id);
