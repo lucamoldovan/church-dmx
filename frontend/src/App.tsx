@@ -223,12 +223,16 @@ function App() {
         throw new Error("This is not a supported Church DMX patch file.");
       }
       await run(async () => {
-        for (const fixture of parsed.fixtures!) {
-          await api.createFixture({
-            name: fixture.name, universe: fixture.universe, address: fixture.address,
-            channels: fixture.channels.map(c => ({ name: c.name, attribute: c.attribute, value: c.value }))
-          });
-        }
+        // The backend validates the complete patch and commits it in one transaction.
+        // A conflict cannot leave half of an imported show in the live patch.
+        await api.importPatch(parsed.fixtures!.map(fixture => ({
+          name: fixture.name,
+          universe: fixture.universe,
+          address: fixture.address,
+          channels: fixture.channels.map(c => ({
+            name: c.name, attribute: c.attribute, value: c.value
+          }))
+        })));
       });
     } catch (e) { setError(e instanceof Error ? e.message : "Could not import patch."); }
   }
