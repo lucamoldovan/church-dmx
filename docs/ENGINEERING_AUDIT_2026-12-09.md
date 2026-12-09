@@ -1,8 +1,8 @@
 # KAVORA engineering audit — 9 December 2026
 
 Branch: `feature/grandma-inspired-console`  
-Verified checkpoint: `d7b89b4ed16ff1b63e06babfe535421a6ff330c1`  
-CI run: [48418624193](https://github.com/lucamoldovan/church-dmx/actions/runs/48418624193)
+Verified checkpoint: `7a2930ffa2451d685993d21cdb8ac5bfc10a2b70`  
+CI run: [48418874353](https://github.com/lucamoldovan/church-dmx/actions/runs/48418874353)
 
 ## Executive summary
 
