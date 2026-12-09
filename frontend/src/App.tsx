@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Activity, AlertTriangle, Aperture, CircleHelp, Download, Lightbulb, Plus,
-  Power, Radio, RefreshCw, Save, SlidersHorizontal, Trash2, Upload, Users, Zap, X
+  Activity, AlertTriangle, CircleHelp, Download, Lightbulb, Plus,
+  Power, Radio, Save, SlidersHorizontal, Trash2, Upload, Zap, X
 } from "lucide-react";
 import { api } from "./api";
 import { SelectionGrid } from "./SelectionGrid";
