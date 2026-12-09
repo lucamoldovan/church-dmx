@@ -1,7 +1,7 @@
-# Church DMX — Architecture Review and Product Roadmap
+# KAVORA — Architecture Review and Product Roadmap
 
 Status: design baseline for the next implementation phase.
-Target: reliable, local-first church lighting console.
+Target: reliable, local-first professional lighting console.
 Branch reviewed: main.
 
 ## 1. Product direction
