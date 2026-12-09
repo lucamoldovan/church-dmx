@@ -397,3 +397,24 @@ button:disabled{cursor:not-allowed;opacity:.42}
 .console-content #selection-grid-panel,.console-content #programmer-panel{min-width:0}
 @media(max-width:900px){.console-topbar{align-items:flex-start;flex-direction:column;padding:10px 12px;gap:9px}.console-topbar-tools{width:100%;justify-content:space-between;gap:7px}.console-master{grid-template-columns:70px minmax(60px,1fr) 30px;padding-left:8px}.console-master input{width:100%}.console-engine-state small{display:none}.console-content{padding:8px}.console-nav-rail{width:54px;flex-basis:54px}.console-nav-button{height:44px}}
 @media(max-width:560px){.console-nav-rail{width:48px;flex-basis:48px}.console-nav-button span{font-size:5.5px}.console-title-line{display:block}.console-subtitle{display:block;margin-top:4px}.console-engine-state{display:none}.console-master{flex:1}.console-blackout{padding:0 6px;font-size:7px}}
+
+
+/* Docked operator workspace: compact panes rather than a marketing/dashboard card stack. */
+.console-content{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(310px,.9fr);grid-auto-flow:row;align-content:start;align-items:start;gap:8px;overflow:visible}
+.console-content>.sunday-workspace{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.8fr);gap:8px;align-items:start}
+.console-content>.sunday-workspace>.hero-panel{display:none}
+.console-content>.sunday-workspace>.master-row{display:none}
+.console-content>.sunday-workspace>.sunday-looks{grid-column:1/-1}
+.console-content>.sunday-workspace>.sunday-sequence-panel{grid-column:1/-1}
+.console-content>.sunday-workspace>.footer-note{grid-column:1/-1}
+.console-content>.show-file-panel,.console-content>.simple-desk,.console-content>#fixture-panel,.console-content>.command-console,.console-content>.error-banner,.console-content>.footer-note{grid-column:1/-1}
+.console-content>#selection-grid-panel,.console-content>#programmer-panel{min-width:0;align-self:stretch}
+.console-content>#selection-grid-panel>.panel,.console-content>#programmer-panel>.panel{height:100%}
+.console-content>#sequences-panel,.console-content>#scenes-panel,.console-content>#groups-panel,.console-content>#effects-panel{min-width:0;align-self:stretch}
+.console-content .command-console{grid-column:1/-1}
+.console-content .show-file-panel{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 11px}
+.console-content .show-file-panel p{margin:4px 0 0;font-size:9px;color:#7e8993}
+.console-content .simple-desk{min-width:0}
+.console-content .desk-fixture-table{overflow-x:auto}
+.console-content .desk-fixture-channel-bank{min-width:0}
+@media(max-width:1050px){.console-content{grid-template-columns:minmax(0,1fr)}.console-content>.sunday-workspace{grid-template-columns:minmax(0,1fr)}.console-content>.sunday-workspace>.sunday-looks,.console-content>.sunday-workspace>.sunday-sequence-panel{grid-column:1}.console-content>#selection-grid-panel,.console-content>#programmer-panel,.console-content>#sequences-panel,.console-content>#scenes-panel,.console-content>#groups-panel,.console-content>#effects-panel{grid-column:1}}
