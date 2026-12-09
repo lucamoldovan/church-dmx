@@ -615,3 +615,11 @@ button:disabled{cursor:not-allowed;opacity:.42}
 .preset-inspector strong{width:100%;font-size:9px;color:#d4dbe1}
 .preset-inspector span{font:8px var(--mono);color:#89949e}.preset-inspector b{color:#e6c46c}
 @media(max-width:760px){.preset-workbench{grid-template-columns:1fr}.preset-pool{border-right:0;border-bottom:1px solid var(--line);max-height:230px;overflow:auto}.preset-form-row{grid-template-columns:1fr}}
+
+
+/* Playback executor faders: compact, tactile and independent per sequence owner. */
+.executor-level{display:flex;flex-direction:column;gap:2px;padding:1px 0}
+.executor-level>div{display:flex;align-items:center;justify-content:space-between;font:7px var(--mono);letter-spacing:.5px;color:#7e8993}
+.executor-level strong{font:800 8px var(--mono);color:#e0c16e}
+.executor-level input{width:100%;height:13px;margin:0;accent-color:#d6b45e;cursor:ew-resize}
+.playback-executor .executor-level input:focus-visible{outline:1px solid #e3c36f;outline-offset:2px}
