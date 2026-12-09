@@ -488,9 +488,6 @@ function App() {
         setFocusSection(section);
       }}/>
       <section className="workspace console-workspace">
-
-
-      <section className="workspace">
         <ConsoleTopBar
           title={activeWorkspace === "sunday" ? "Live" : "Show Control"}
           subtitle={activeWorkspace === "sunday" ? "PLAYBACK / BUSKING" : "PROGRAMMING / PATCH / PLAYBACK"}
