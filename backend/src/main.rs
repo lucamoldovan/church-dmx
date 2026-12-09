@@ -255,7 +255,7 @@ fn validate_show_file(show: &ShowFile) -> Result<(), ApiError> {
     for position in &show.grid_positions {
         if !fixtures.contains_key(&position.fixture_id) || !grid_ids.insert(&position.fixture_id)
             || !grid_cells.insert((position.x, position.y, position.z))
-            || position.x.abs() > 10000 || position.y.abs() > 10000 || position.z.abs() > 10000 {
+            || !(-10000..=10000).contains(&position.x) || !(-10000..=10000).contains(&position.y) || !(-10000..=10000).contains(&position.z) {
             return Err(ApiError::bad_request("Show file contains an invalid Selection Grid layout"));
         }
     }
