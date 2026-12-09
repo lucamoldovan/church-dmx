@@ -1,0 +1,60 @@
+import { useMemo, useState } from "react";
+import { api } from "./api";
+import type { Fixture } from "./types";
+
+type Props = { fixtures: Fixture[]; selectedIds: string[]; onApplied: () => void };
+const labels: Record<string, string> = {
+  dimmer: "DIMMER", intensity: "INTENSITY", red: "RED", green: "GREEN", blue: "BLUE",
+  white: "WHITE", amber: "AMBER", uv: "UV", cyan: "CYAN", magenta: "MAGENTA",
+  lime: "LIME", warm_white: "WARM WHITE", cold_white: "COLD WHITE", pan: "PAN",
+  pan_fine: "PAN FINE", tilt: "TILT", tilt_fine: "TILT FINE", focus: "FOCUS",
+  zoom: "ZOOM", iris: "IRIS", gobo: "GOBO", prism: "PRISM", color_wheel: "COLOR WHEEL"
+};
+
+export function ProgrammerPanel({ fixtures, selectedIds, onApplied }: Props) {
+  const [values, setValues] = useState<Record<string, number>>({});
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const selected = useMemo(() => fixtures.filter(f => selectedIds.includes(f.id)), [fixtures, selectedIds]);
+  const attributes = useMemo(() => {
+    const found = new Set<string>();
+    selected.forEach(f => f.channels.forEach(c => { if (labels[c.attribute]) found.add(c.attribute); }));
+    return [...found].sort((a, b) => a.localeCompare(b));
+  }, [selected]);
+  function currentValue(attribute: string) {
+    if (values[attribute] !== undefined) return values[attribute];
+    const current = selected.flatMap(f => f.channels.filter(c => c.attribute === attribute).map(c => c.value));
+    return current.length ? Math.round(current.reduce((sum, value) => sum + value, 0) / current.length) : 0;
+  }
+  async function apply(attribute: string, value: number) {
+    setValues(current => ({ ...current, [attribute]: value }));
+    setBusy(true);
+    try {
+      await Promise.all(selected.flatMap(f => f.channels.map((channel, index) =>
+        channel.attribute === attribute ? api.setChannel(f.id, index, value) : Promise.resolve(undefined)
+      )));
+      setFeedback("PROGRAMMER VALUES UPDATED");
+      onApplied();
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : "Could not update selected fixtures");
+    } finally { setBusy(false); }
+  }
+  return <section className="panel programmer-panel">
+    <div className="panel-header">
+      <div><span className="eyebrow">LIVE PROGRAMMER · TEMPORARY VALUES</span><h3>Programmer</h3></div>
+      <span className="programmer-count">{selected.length} FIXTURES SELECTED</span>
+    </div>
+    {!selected.length ? <div className="programmer-empty">Select fixtures in the Selection Grid to edit their attributes.</div> : <>
+      <div className="programmer-targets">{selected.map((fixture, index) => <span key={fixture.id}>{index + 1}. {fixture.name}</span>)}</div>
+      <div className="programmer-attributes">
+        {attributes.length ? attributes.map(attribute => <div className="programmer-attribute" key={attribute}>
+          <div className="programmer-attribute-heading"><strong>{labels[attribute]}</strong><span>{currentValue(attribute)}</span></div>
+          <input type="range" min="0" max="255" value={currentValue(attribute)} disabled={busy}
+            onChange={event => void apply(attribute, Number(event.target.value))} aria-label={labels[attribute]}/>
+          <div className="programmer-range-labels"><span>0</span><span>255</span></div>
+        </div>) : <div className="programmer-empty">Selected fixtures do not share supported attributes.</div>}
+      </div>
+      <div className="programmer-footnote">Values are sent to the temporary programmer layer. They are not written into fixture patch definitions. {feedback && ` · ${feedback}`}</div>
+    </>}
+  </section>;
+}
