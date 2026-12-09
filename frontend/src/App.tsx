@@ -6,6 +6,7 @@ import {
 import { api } from "./api";
 import { SelectionGrid } from "./SelectionGrid";
 import { ProgrammerPanel } from "./ProgrammerPanel";
+import { PlaybackDock } from "./PlaybackDock";
 import { SimpleDesk } from "./SimpleDesk";
 import { ConsoleNavigation, ConsoleTopBar, type ConsoleDestination } from "./ConsoleNavigation";
 import type { CueSequenceDocument, CueSequenceSummary, EffectSummary, EffectWaveform, EngineStatus, Fixture, FixtureChannel, FixtureGroup, Scene, SequencePlaybackState, ShowFile, UniverseSnapshot } from "./types";
@@ -696,6 +697,13 @@ function App() {
             {commandHistory.length > 0 && <div className="command-console-history">{commandHistory.map((item, index) => <span key={index}>{item}</span>)}</div>}
           </section>
         </div>
+        <PlaybackDock
+          scenes={scenes}
+          sequences={sequences}
+          fadeSeconds={fade}
+          onRefresh={() => void refresh()}
+          onError={message => setError(message)}
+        />
       </section>
 
       {editor && <div className="modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setEditor(null); }}>
