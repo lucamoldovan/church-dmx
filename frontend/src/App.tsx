@@ -82,7 +82,7 @@ function App() {
   const [editor, setEditor] = useState<FixtureDraft | null>(null);
   const [profileName, setProfileName] = useState(profiles[0].name);
   const [activeTab, setActiveTab] = useState<"fixtures" | "universes">("fixtures");
-  const [activeWorkspace, setActiveWorkspace] = useState<"sunday" | "builder">("sunday");
+  const [activeWorkspace, setActiveWorkspace] = useState<"sunday" | "builder">("builder");
   const [activeDestination, setActiveDestination] = useState<ConsoleDestination>("live");
   const [effects, setEffects] = useState<EffectSummary[]>([]);
   const [effectWaveform, setEffectWaveform] = useState<EffectWaveform>("sine");
