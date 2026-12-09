@@ -662,8 +662,15 @@ mod tests {
         }).await.unwrap();
         insert_cue(&pool, &CueRecord {
             id: "cue-left".into(), sequence_id: "sequence-left".into(), cue_number: 1,
-            name: "Left cue".into(), fade_seconds: 1.0, delay_seconds: 0.0, created_at: now,
+            name: "Left cue".into(), fade_seconds: 1.0, delay_seconds: 0.0, created_at: now.clone(),
             values: std::collections::HashMap::from([("left".into(), vec![Some(90)])]),
+        }).await.unwrap();
+        insert_preset(&pool, &crate::model::PresetRecord {
+            id: "preset-left".into(), name: "Left palette".into(), family: "color".into(),
+            created_at: now.clone(), updated_at: now,
+            values: std::collections::HashMap::from([
+                ("left".into(), std::collections::HashMap::from([("red".into(), 180)]))
+            ]),
         }).await.unwrap();
 
         delete_fixture(&pool, "left").await.unwrap();
@@ -672,6 +679,7 @@ mod tests {
         assert_eq!(groups[0].fixture_ids, vec!["right"]);
         assert!(load_scenes(&pool).await.unwrap()[0].values.is_empty());
         assert!(load_cues(&pool, "sequence-left").await.unwrap()[0].values.is_empty());
+        assert!(load_presets(&pool).await.unwrap().is_empty());
     }
 
     #[tokio::test]
