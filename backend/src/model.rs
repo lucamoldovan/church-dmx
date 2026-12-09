@@ -163,6 +163,23 @@ pub struct EngineStatus {
     pub universe_count: usize,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShowSequenceFile {
+    pub sequence: CueSequence,
+    pub cues: Vec<CueRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShowFile {
+    pub format: String,
+    pub version: u32,
+    pub exported_at: String,
+    pub fixtures: Vec<Fixture>,
+    pub scenes: Vec<SceneRecord>,
+    pub groups: Vec<FixtureGroup>,
+    pub sequences: Vec<ShowSequenceFile>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct DashboardSnapshot {
     pub status: EngineStatus,
