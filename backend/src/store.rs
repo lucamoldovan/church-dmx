@@ -115,3 +115,94 @@ pub async fn delete_scene(pool: &SqlitePool, id: &str) -> anyhow::Result<bool> {
     let result = sqlx::query("DELETE FROM scenes WHERE id=?").bind(id).execute(pool).await?;
     Ok(result.rows_affected() > 0)
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::FixtureChannel;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    fn fixture(id: &str, address: usize) -> Fixture {
+        Fixture {
+            id: id.into(),
+            name: format!("Fixture {id}"),
+            universe: 1,
+            address,
+            channels: vec![FixtureChannel {
+                name: "Dimmer".into(),
+                attribute: "dimmer".into(),
+                value: 0,
+            }],
+        }
+    }
+
+    async fn test_pool() -> SqlitePool {
+        SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("in-memory SQLite pool")
+    }
+
+    #[tokio::test]
+    async fn migrations_are_repeatable_and_create_versioned_show_storage() {
+        let pool = test_pool().await;
+        initialize(&pool).await.unwrap();
+        initialize(&pool).await.unwrap();
+
+        let version: i64 = sqlx::query_scalar("PRAGMA user_version")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let show_table: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='show_files'"
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+        assert_eq!(version, 2);
+        assert_eq!(show_table, 1);
+    }
+
+    #[tokio::test]
+    async fn migration_adopts_existing_prototype_tables_without_losing_rows() {
+        let pool = test_pool().await;
+        sqlx::query("CREATE TABLE fixtures (id TEXT PRIMARY KEY, name TEXT NOT NULL, universe INTEGER NOT NULL, address INTEGER NOT NULL, channels_json TEXT NOT NULL)")
+            .execute(&pool).await.unwrap();
+        sqlx::query("CREATE TABLE scenes (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, values_json TEXT NOT NULL)")
+            .execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO fixtures VALUES ('legacy','Legacy wash',1,1,'[]')")
+            .execute(&pool).await.unwrap();
+
+        initialize(&pool).await.unwrap();
+        let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM fixtures WHERE id='legacy'")
+            .fetch_one(&pool).await.unwrap();
+        assert_eq!(rows, 1);
+    }
+
+    #[tokio::test]
+    async fn patch_batch_rolls_back_every_fixture_when_one_insert_fails() {
+        let pool = test_pool().await;
+        initialize(&pool).await.unwrap();
+
+        let result = insert_fixtures_atomic(&pool, &[fixture("duplicate", 1), fixture("duplicate", 20)]);
+        assert!(result.await.is_err());
+
+        let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM fixtures")
+            .fetch_one(&pool).await.unwrap();
+        assert_eq!(rows, 0);
+    }
+
+    #[tokio::test]
+    async fn patch_batch_commits_all_fixtures_together() {
+        let pool = test_pool().await;
+        initialize(&pool).await.unwrap();
+
+        insert_fixtures_atomic(&pool, &[fixture("front", 1), fixture("back", 20)])
+            .await.unwrap();
+
+        assert_eq!(load_fixtures(&pool).await.unwrap().len(), 2);
+    }
+}
