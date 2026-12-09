@@ -88,6 +88,12 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
     return task;
   }
 
+  useEffect(() => () => {
+    for (const [id, active] of Object.entries(flashingRef.current)) {
+      if (active) void setFlash(id, false);
+    }
+  }, [page]);
+
   const assignedSequences = useMemo(
     () => [...new Set(slots.flatMap(slot => slot.assignment.startsWith("sequence:") ? [slot.assignment.slice(9)] : []))],
     [slots]
