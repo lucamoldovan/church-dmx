@@ -39,7 +39,6 @@ export function SimpleDesk({
   const [fixtureFilter, setFixtureFilter] = useState("all");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("READY · DIRECT CHANNEL CONTROL");
-  const [master, setMaster] = useState(100);
 
   const availableUniverses = useMemo(() => [...new Set(fixtures.map(f => f.universe))].sort((a,b) => a-b), [fixtures]);
   const selectedFixtures = useMemo(() => {
@@ -181,7 +180,7 @@ export function SimpleDesk({
           catch (error) { setMessage(error instanceof Error ? error.message : "SCENE RECALL FAILED"); }
         }}><span>{scene.name}</span><b>GO</b></button>) : <span className="desk-empty-scenes">No scenes stored yet.</span>}
       </div>
-      <div className="desk-status-line"><span>{message}</span><span>SIMULATOR · GRAND MASTER {master}%</span></div>
+      <div className="desk-status-line"><span>{message}</span><span>SIMULATOR OUTPUT · GRAND MASTER CONTROL ABOVE</span></div>
     </section>
   );
 }
