@@ -27,7 +27,7 @@ interface DeskChannel {
   value: number;
 }
 
-const PAGE_SIZE = 16;
+const PAGE_SIZE = 32;
 
 export function SimpleDesk({
   fixtures, universes, scenes, groups, selectedIds, onSelectionChange,
