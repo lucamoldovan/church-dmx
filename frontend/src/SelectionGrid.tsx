@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { MouseEvent } from "react";
 import { api } from "./api";
 import type { Fixture, GridPosition } from "./types";
 
@@ -41,7 +42,7 @@ export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Prop
     api.grid().then(value => { if (alive) setPositions(value); })
       .catch(error => { if (alive) setFeedback(error instanceof Error ? error.message : "Grid unavailable"); });
     return () => { alive = false; };
-  }, [fixtures.length]);
+  }, [fixtures]);
 
   const fixtureById = useMemo(() => new Map(fixtures.map(f => [f.id, f])), [fixtures]);
   const positionById = useMemo(() => new Map(positions.map(p => [p.fixture_id, p])), [positions]);
@@ -75,7 +76,7 @@ export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Prop
     }
   }
 
-  function selectFixture(id: string, event: React.MouseEvent) {
+  function selectFixture(id: string, event: MouseEvent) {
     if (setup) return;
     if (event.shiftKey && selectedIds.length) {
       const anchor = positionById.get(selectedIds[selectedIds.length - 1]);
@@ -101,7 +102,7 @@ export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Prop
     if (!source) return;
     const dx = x - source.x;
     const dy = y - source.y;
-    const moving = selectedIds.includes(dragId) ? selectedIds : [dragId];
+    const moving = (selectedIds.includes(dragId) ? selectedIds : [dragId]).filter(id => positionById.has(id));
     const movingSet = new Set(moving);
     const targets = new Set(moving.map(id => {
       const p = positionById.get(id)!;
@@ -161,7 +162,7 @@ export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Prop
                 setCursor({ x: cell.x, y: cell.y, z });
                 if (!setup && (event.ctrlKey || event.metaKey)) setFeedback(`CURSOR · ${cell.x} / ${cell.y}`);
               }}>
-              {fixture ? <button draggable={setup} onDragStart={() => setDragId(fixture.id)}
+              {fixture ? <button draggable={setup} onDragStart={event => { event.dataTransfer.setData("text/plain", fixture.id); setDragId(fixture.id); }}
                 onDragEnd={() => setDragId(null)}
                 onClick={event => { event.stopPropagation(); selectFixture(fixture.id, event); }}
                 className={`grid-fixture-tile${selected ? " selected" : ""}${active ? " active-step" : ""}${setup ? " draggable" : ""}`}
@@ -181,8 +182,8 @@ export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Prop
         <button onClick={() => onSelectionChange(fixtures.map(f => f.id))}>ALL</button>
         <button onClick={() => onSelectionChange([])}>CLEAR</button>
         <button onClick={() => onSelectionChange(fixtures.filter(f => !selectedIds.includes(f.id)).map(f => f.id))}>INVERT</button>
-        <button onClick={() => addSelection(fixtures.filter((_, i) => i % 2 === 0).map(f => f.id))}>ODD</button>
-        <button onClick={() => addSelection(fixtures.filter((_, i) => i % 2 === 1).map(f => f.id))}>EVEN</button>
+        <button onClick={() => onSelectionChange(selectedIds.filter((_, i) => i % 2 === 0))}>ODD</button>
+        <button onClick={() => onSelectionChange(selectedIds.filter((_, i) => i % 2 === 1))}>EVEN</button>
         <button onClick={() => onSelectionChange(selectedIds.length ? [selectedIds[(selectedIds.length - 1 + fixtures.length) % selectedIds.length]] : fixtures[0] ? [fixtures[0].id] : [])}>LAST</button>
       </div>
       <div className="grid-matricks">
