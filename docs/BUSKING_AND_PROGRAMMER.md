@@ -77,7 +77,9 @@ Each contribution has:
 - Value and validated range.
 
 Resolution rules:
-- Only contributions at the highest active priority participate.
+- The highest-priority Replace contribution establishes the base value; equal-priority replacements use the attribute's HTP/LTP rule.
+- Add/Multiply modifiers may alter that base only when their priority is at least the base owner's priority. This lets a deliberately higher-priority busking effect modify a running playback while preventing a lower-priority effect from disturbing a programmer override.
+- If an attribute has modifiers but no Replace owner, only the highest-priority modifier tier establishes ownership.
 - Intensity attributes default to HTP at equal priority.
 - Color, position and discrete attributes default to LTP at equal priority.
 - Fixture profiles may define explicit attribute behavior later.
