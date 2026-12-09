@@ -147,6 +147,8 @@ async fn publish(state: &AppState, event: &str) {
 }
 
 fn seed_fixture_layers(engine: &mut EngineState, fixture: &Fixture) {
+    let has_intensity = fixture.channels.iter().any(|channel| matches!(channel.attribute.as_str(), "dimmer" | "intensity"));
+    engine.layers.set_fixture_intensity_capability(fixture.id.clone(), has_intensity);
     for channel in &fixture.channels {
         engine.activation_order = engine.activation_order.wrapping_add(1);
         let key = AttributeKey::new(fixture.id.clone(), channel.attribute.clone());
@@ -859,6 +861,7 @@ mod tracked_sequence_tests {
                     values: HashMap::from([("front".into(), vec![Some(100), Some(20)])]),
                 }],
             }],
+            presets: None,
         }
     }
 
