@@ -6,7 +6,7 @@ This checklist is intentionally conservative. A passing build is not proof of co
 
 Implemented and covered by CI:
 - Local-first React control surface and Rust engine.
-- Sunday Mode and Show Builder workspaces sharing one engine.
+- Dedicated operator workspaces for Live, Simple Desk, Patch, Fixture Grid, Programmer, Sequences, Presets, Scenes, Effects and DMX Output.
 - Programmer/playback/effect attribute layers with HTP/LTP and Replace/Add/Multiply.
 - Fixture patching, basic channel attributes, fixture groups and group-targeted effects.
 - Scene snapshots and tracked cue sequences with GO/BACK/PAUSE/RESUME/STOP, plus stopped-state cue name/fade editing and cue deletion.
@@ -19,7 +19,7 @@ Implemented and covered by CI:
 - Additive SQLite migrations; the default database selection preserves the larger existing legacy database during the product rename.
 - Simulator-only output at a fixed 30 Hz cadence.
 
-The previous baseline at commit f07e224 passed frontend production build and backend tests. The preset-pool, executor-bank, programmer encoder, phaser-control, cue-sheet editing and atomic show/grid import work has been added. Check the latest CI run before treating any newer commit as verified.
+Verified checkpoint c185257a passed the frontend production build and all 50 Rust tests. Follow-up work adds cue-sheet editing, atomic show/grid import and serialized cue transport/edit operations; check the latest CI run before treating those later commits as verified.
 
 ## Do not use this build to drive real fixtures yet
 
