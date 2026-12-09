@@ -30,13 +30,13 @@ export function PresetsPanel({ fixtures, selectedIds, onApplied }: Props) {
   function captureValues() {
     return Object.fromEntries(selectedFixtures.map(fixture => {
       const values = Object.fromEntries(fixture.channels
-        .filter(channel => family === "all" || (
+         .filter(channel => !["shutter", "control"].includes(channel.attribute) && (family === "all" || (
           family === "dimmer" ? ["dimmer", "intensity"].includes(channel.attribute) :
           family === "position" ? ["pan", "pan_fine", "tilt", "tilt_fine"].includes(channel.attribute) :
           family === "color" ? ["red", "green", "blue", "white", "amber", "uv", "cyan", "magenta", "lime", "warm_white", "cold_white", "color_wheel"].includes(channel.attribute) :
-          family === "beam" ? ["shutter", "gobo", "prism", "iris", "zoom"].includes(channel.attribute) :
+          family === "beam" ? ["gobo", "prism", "iris", "zoom"].includes(channel.attribute) :
           channel.attribute === "focus"
-        )).map(channel => [channel.attribute, channel.value]));
+        ))).map(channel => [channel.attribute, channel.value]));
       return [fixture.id, values];
     }).filter(([, values]) => Object.keys(values as object).length > 0));
   }
@@ -90,7 +90,7 @@ export function PresetsPanel({ fixtures, selectedIds, onApplied }: Props) {
         </button>) : <div className="preset-empty">NO PRESETS STORED</div>}
       </div>
       <div className="preset-editor">
-        <div className="preset-editor-head"><div><strong>{selectedPreset ? selectedPreset.name : "NEW PRESET"}</strong><small>{selectedPreset ? `UPDATED ${new Date(selectedPreset.updated_at).toLocaleString()}` : "CAPTURE CURRENT PROGRAMMER VALUES"}</small></div><span>{selectedFixtures.length} SELECTED FIXTURES</span></div>
+        <div className="preset-editor-head"><div><strong>{selectedPreset ? selectedPreset.name : "NEW PRESET"}</strong><small>{selectedPreset ? `UPDATED ${new Date(selectedPreset.updated_at).toLocaleString()}` : "CAPTURE SELECTED FIXTURE VALUES"}</small></div><span>{selectedFixtures.length} SELECTED FIXTURES</span></div>
         <div className="preset-form-row">
           <label>NAME<input value={name} onChange={event => setName(event.target.value)} maxLength={64} placeholder="e.g. Warm front wash"/></label>
           <label>ATTRIBUTE FAMILY<select value={family} onChange={event => setFamily(event.target.value as PresetFamily)}>{families.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
