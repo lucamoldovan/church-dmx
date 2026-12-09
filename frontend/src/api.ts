@@ -1,4 +1,4 @@
-import type { EffectSummary, EngineStatus, Fixture, FixtureGroup, Scene, UniverseSnapshot } from "./types";
+import type { DashboardSnapshot, EffectSummary, EngineStatus, Fixture, FixtureGroup, Scene, UniverseSnapshot } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
@@ -14,6 +14,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   status: () => request<EngineStatus>("/api/health"),
+  snapshot: () => request<DashboardSnapshot>("/api/snapshot"),
   fixtures: () => request<Fixture[]>("/api/fixtures"),
   importPatch: (fixtures: Omit<Fixture, "id">[]) =>
     request<Fixture[]>("/api/fixtures/import", { method: "POST", body: JSON.stringify({ fixtures }) }),
