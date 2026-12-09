@@ -206,6 +206,23 @@ pub async fn delete_fixture(pool: &SqlitePool, id: &str) -> anyhow::Result<()> {
     if grid_table_exists > 0 {
         sqlx::query("DELETE FROM fixture_grid_positions WHERE fixture_id=?").bind(id).execute(&mut *tx).await?;
     }
+    let preset_rows = sqlx::query("SELECT id,values_json FROM presets").fetch_all(&mut *tx).await?;
+    for row in preset_rows {
+        let preset_id: String = row.try_get("id")?;
+        let raw: String = row.try_get("values_json")?;
+        let mut values: std::collections::HashMap<String, std::collections::HashMap<String, u8>> =
+            serde_json::from_str(&raw).context("invalid preset values JSON")?;
+        if values.remove(id).is_some() {
+            if values.is_empty() {
+                sqlx::query("DELETE FROM presets WHERE id=?").bind(preset_id).execute(&mut *tx).await?;
+            } else {
+                sqlx::query("UPDATE presets SET values_json=?,updated_at=? WHERE id=?")
+                    .bind(serde_json::to_string(&values)?)
+                    .bind(chrono::Utc::now().to_rfc3339())
+                    .bind(preset_id).execute(&mut *tx).await?;
+            }
+        }
+    }
     sqlx::query("DELETE FROM fixtures WHERE id=?").bind(id).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
