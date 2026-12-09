@@ -263,7 +263,7 @@ fn validate_show_file(show: &ShowFile) -> Result<(), ApiError> {
     for position in &show.grid_positions {
         if !fixtures.contains_key(&position.fixture_id) || !grid_ids.insert(&position.fixture_id)
             || !grid_cells.insert((position.x, position.y, position.z))
-            || !(-32..=32).contains(&position.x) || !(-10000..=10000).contains(&position.y) || !(-10000..=10000).contains(&position.z) {
+            || !(-32..=32).contains(&position.x) || !(-32..=32).contains(&position.y) || !(-32..=32).contains(&position.z) {
             return Err(ApiError::bad_request("Show file contains an invalid Selection Grid layout (coordinates must be between -32 and 32)"));
         }
     }
@@ -400,11 +400,7 @@ async fn import_show(
     engine.sequence_targets.clear();
     engine.sequence_fade_seconds.clear();
     engine.sequence_paused.clear();
-    let imported_fixtures = show.fixtures.clone();
-    let imported_grid = show.grid_positions.clone();
     drop(engine);
-    sqlx::query("DELETE FROM fixture_grid_positions").execute(&state.pool).await.map_err(ApiError::internal)?;
-    grid::save(&state.pool, &imported_fixtures, imported_grid).await?;
     publish(&state, "show.imported").await;
     Ok(health(State(state)).await)
 }
