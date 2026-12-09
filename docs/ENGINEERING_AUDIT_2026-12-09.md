@@ -1,14 +1,14 @@
 # KAVORA engineering audit — 9 December 2026
 
 Branch: `feature/grandma-inspired-console`  
-Verified checkpoint: `c185257ae06ea755f96865e356e2aa095f6c27f9`  
-CI run: [48414875989](https://github.com/lucamoldovan/church-dmx/actions/runs/48414875989)
+Verified checkpoint: `61fadbab0ef14f2ca0fdbefb48e011194a7cb821`  
+CI run: [48418432218](https://github.com/lucamoldovan/church-dmx/actions/runs/48418432218)
 
 ## Executive summary
 
 KAVORA now has a stronger operator-console foundation: a dark, dense console shell; dedicated workspaces; fixture selection and attribute programming; a persistent preset pool; tracked cue sequences; a four-page executor bank; sequence playback faders; momentary FLASH; and a deterministic effects parameter surface.
 
-The latest verified checkpoint passed both CI jobs: **50 Rust tests passed** and the frontend production build passed. That is a useful engineering checkpoint, not proof of correct output on real fixtures. KAVORA remains a simulator-only development console and must not be used as a physical lighting output system.
+The latest verified checkpoint passed both CI jobs: **55 Rust tests passed** and the frontend production build passed. That is a useful engineering checkpoint, not proof of correct output on real fixtures. KAVORA remains a simulator-only development console and must not be used as a physical lighting output system.
 
 The implementation direction is to borrow operational concepts from grandMA3, Daslight 5 and QLC+—not to copy their assets or branding. KAVORA uses its own name, styling and component design.
 
@@ -20,7 +20,7 @@ The implementation direction is to borrow operational concepts from grandMA3, Da
 - SQLite persistence with additive schema migrations through version 6.
 - Fixture patching with universe/address validation and overlap rejection.
 - Fixture groups and persistent Selection Grid positions.
-- Fixture deletion transactionally cleans group membership, scenes, cue data, preset source values and grid coordinates.
+- Fixture deletion transactionally cleans group membership, scenes, cue data, preset source values and grid coordinates. It also removes deleted targets from active effects and refreshes effect fixture counts.
 - Fixture personality edits remap saved scene/cue channel values by semantic attribute and prune preset attributes that the revised personality no longer supports.
 - Scene snapshots, cue sequences, sparse cue tracking and GO/BACK/PAUSE/RESUME/STOP.
 - Attribute-layer resolution with owner-aware contributions, HTP/LTP behavior and Replace/Add/Multiply blending.
@@ -29,14 +29,14 @@ The implementation direction is to borrow operational concepts from grandMA3, Da
 - Show export/import includes patch, groups, scenes, sequences, cues, grid positions and optional preset data.
 - SQLite show replacement now writes the Selection Grid positions in the same transaction as the patch and show data; a failed grid insert rolls the show import back.
 - Older v1 show files without a preset field remain importable; their absence does not delete the separately stored preset pool.
-- Sequence workspace supports cue-name/fade/delay editing and cue deletion while stopped; recording and edits are blocked while the sequence transport is active.
+- Sequence workspace supports sparse tracked cue recording, cue-name/fade/delay editing and cue deletion while stopped; recording and edits are blocked while the sequence transport is active. Cue delay is applied before the cue fade begins, and existing databases/show files default the new field to zero.
 
 ### Operator interface
 
 - Dedicated workspaces for Live, Simple Desk, Patch, Fixture Grid, Programmer, Sequences, Presets, Scenes, Effects and DMX Output.
 - Compact dark console visual language: graphite surfaces, fine separators, square controls, amber focus, green running state and red blackout/warnings.
 - 32 browser-local executor slots across four pages, with scene/sequence assignment.
-- Sequence executor controls: GO, BACK, PAUSE/RESUME, STOP, independent level and momentary FLASH.
+- Sequence executor controls: GO, BACK, PAUSE/RESUME, STOP, independent level and momentary FLASH. Executor status refreshes on the visible page, and FLASH is released on pointer cancellation/lost capture, keyboard release, window blur, hidden tab, page change and unmount.
 - Executor assignments, page selection and fader positions persist in browser localStorage. Fader positions are reapplied to the backend when the playback dock mounts or a sequence is assigned.
 - Programmer attribute controls include numeric entry, increment/decrement and a range fader.
 - Effects workspace exposes waveform, target group, attribute, speed, size, center, phase offset, fixture spread and square duty controls.
