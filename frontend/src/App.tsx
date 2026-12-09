@@ -91,9 +91,49 @@ function App() {
   }, []);
 
   useEffect(() => {
+    let socket: WebSocket | null = null;
+    let reconnectTimer = 0;
+    let fallbackTimer = 0;
+    let retryDelay = 500;
+    let stopped = false;
+
+    const startFallback = () => {
+      if (!fallbackTimer && !stopped) {
+        fallbackTimer = window.setInterval(() => void refresh(), 2500);
+      }
+    };
+    const stopFallback = () => {
+      if (fallbackTimer) window.clearInterval(fallbackTimer);
+      fallbackTimer = 0;
+    };
+    const connect = () => {
+      if (stopped) return;
+      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+      socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      socket.onopen = () => {
+        retryDelay = 500;
+        stopFallback();
+        void refresh();
+      };
+      socket.onmessage = () => { void refresh(); };
+      socket.onerror = () => socket?.close();
+      socket.onclose = () => {
+        startFallback();
+        if (!stopped) {
+          reconnectTimer = window.setTimeout(connect, retryDelay);
+          retryDelay = Math.min(retryDelay * 2, 10000);
+        }
+      };
+    };
+
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 2500);
-    return () => window.clearInterval(timer);
+    connect();
+    return () => {
+      stopped = true;
+      stopFallback();
+      window.clearTimeout(reconnectTimer);
+      socket?.close();
+    };
   }, [refresh]);
 
   async function run(action: () => Promise<unknown>) {
