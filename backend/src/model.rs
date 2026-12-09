@@ -97,6 +97,16 @@ pub struct EngineStatus {
     pub universe_count: usize,
 }
 
+#[derive(Debug, Serialize)]
+pub struct DashboardSnapshot {
+    pub status: EngineStatus,
+    pub fixtures: Vec<Fixture>,
+    pub scenes: Vec<SceneSummary>,
+    pub universes: Vec<UniverseSnapshot>,
+    pub effects: Vec<crate::effects::EffectSummary>,
+    pub groups: Vec<FixtureGroup>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct UniverseSnapshot { pub universe: u16, pub values: Vec<u8> }
 
