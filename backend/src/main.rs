@@ -596,7 +596,6 @@ async fn delete_fixture(State(state): State<AppState>, Path(id): Path<String>) -
         if !engine.sequence_positions.is_empty() {
             return Err(ApiError::bad_request("Stop active sequences before changing fixture patch data"));
         }
-        engine.fade_generation = engine.fade_generation.wrapping_add(1);
         store::delete_fixture(&state.pool, &id).await.map_err(ApiError::internal)?;
         engine.fade_generation = engine.fade_generation.wrapping_add(1);
         engine.layers.remove_fixture(&id);
