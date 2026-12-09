@@ -4,7 +4,7 @@ import {
   Power, Radio, RefreshCw, Save, SlidersHorizontal, Trash2, Upload, Zap, X
 } from "lucide-react";
 import { api } from "./api";
-import type { EngineStatus, Fixture, FixtureChannel, Scene, UniverseSnapshot } from "./types";
+import type { EffectSummary, EffectWaveform, EngineStatus, Fixture, FixtureChannel, Scene, UniverseSnapshot } from "./types";
 
 type ChannelAttribute = FixtureChannel["attribute"];
 type FixtureDraft = Omit<Fixture, "id"> & { id?: string };
@@ -71,18 +71,24 @@ function App() {
   const [profileName, setProfileName] = useState(profiles[0].name);
   const [activeTab, setActiveTab] = useState<"fixtures" | "universes">("fixtures");
   const [activeWorkspace, setActiveWorkspace] = useState<"sunday" | "builder">("sunday");
+  const [effects, setEffects] = useState<EffectSummary[]>([]);
+  const [effectWaveform, setEffectWaveform] = useState<EffectWaveform>("sine");
+  const [effectAttribute, setEffectAttribute] = useState<ChannelAttribute>("dimmer");
+  const [effectSpeed, setEffectSpeed] = useState(0.5);
+  const [effectSize, setEffectSize] = useState(0.5);
 
   const selected = useMemo(() => fixtures.find(f => f.id === selectedId) ?? fixtures[0], [fixtures, selectedId]);
 
   const refresh = useCallback(async () => {
     try {
-      const [nextStatus, nextFixtures, nextScenes, nextUniverses] = await Promise.all([
-        api.status(), api.fixtures(), api.scenes(), api.universes()
+      const [nextStatus, nextFixtures, nextScenes, nextUniverses, nextEffects] = await Promise.all([
+        api.status(), api.fixtures(), api.scenes(), api.universes(), api.effects()
       ]);
       setStatus(nextStatus);
       setFixtures(nextFixtures);
       setScenes(nextScenes);
       setUniverses(nextUniverses);
+      setEffects(nextEffects);
       setMaster(Math.round(nextStatus.master * 100));
       setSelectedId(current => nextFixtures.some(f => f.id === current) ? current : (nextFixtures[0]?.id ?? ""));
       setError("");
@@ -199,6 +205,28 @@ function App() {
   async function recordScene() {
     if (!sceneName.trim()) return;
     await run(async () => { await api.recordScene(sceneName.trim()); setSceneName(""); });
+  }
+
+  async function startEffect() {
+    const targets = fixtures.filter(fixture => fixture.channels.some(channel => channel.attribute === effectAttribute)).map(fixture => fixture.id);
+    if (!targets.length) {
+      setError(`No patched fixtures expose the ${effectAttribute} attribute.`);
+      return;
+    }
+    await run(() => api.startEffect({
+      fixture_ids: targets,
+      attribute: effectAttribute,
+      parameters: {
+        waveform: effectWaveform,
+        speed_hz: effectSpeed,
+        size: effectSize,
+        center: 0.5,
+        phase_offset: 0,
+        phase_spread: 0.5,
+        duty_cycle: 0.5,
+        seed: Math.floor(Date.now())
+      }
+    }));
   }
 
   async function changeMaster(value: number) {
@@ -361,6 +389,26 @@ function App() {
             <div className="panel-header"><div><span className="eyebrow">RECALLABLE LOOKS</span><h3>Scenes / playback</h3></div><div className="fade-control"><label htmlFor="fade">Fade</label><input id="fade" type="number" min="0" max="60" step="0.5" value={fade} onChange={e => setFade(Math.max(0, Math.min(60, Number(e.target.value))))}/><span>sec</span></div></div>
             <div className="record-row"><input value={sceneName} onChange={e => setSceneName(e.target.value)} placeholder="Name this lighting look…" maxLength={64}/><button className="primary-button" disabled={busy || !sceneName.trim() || fixtures.length === 0} onClick={() => void recordScene()}><Save size={16}/> Record scene</button></div>
             {scenes.length === 0 ? <div className="empty-state compact">No scenes recorded. Set your fixture values and save your first look.</div> : <div className="scene-grid">{scenes.map(scene => <div className="scene-card" key={scene.id}><div className="scene-symbol"><Zap size={18}/></div><div className="scene-info"><strong>{scene.name}</strong><small>{new Date(scene.created_at).toLocaleString()}</small></div><button className="recall-button" disabled={busy} onClick={() => void run(() => api.recallScene(scene.id, fade))}>GO <span>→</span></button><button className="icon-button danger" title="Delete scene" onClick={() => { if (window.confirm(`Delete scene ${scene.name}?`)) void run(() => api.deleteScene(scene.id)); }}><Trash2 size={14}/></button></div>)}</div>}
+          </section>
+          <section className="panel" id="effects-panel">
+            <div className="panel-header"><div><span className="eyebrow">LIVE BUSKING</span><h3>Effects rack</h3></div><span className="eyebrow">{effects.length} RUNNING</span></div>
+            <div className="header-actions" style={{ marginBottom: 14 }}>
+              <button className="secondary-button" onClick={() => { setEffectWaveform("sine"); setEffectAttribute("dimmer"); setEffectSpeed(0.25); setEffectSize(0.5); }}>Breathing</button>
+              <button className="secondary-button" onClick={() => { setEffectWaveform("saw"); setEffectAttribute("blue"); setEffectSpeed(0.12); setEffectSize(0.7); }}>Color sweep</button>
+              <button className="secondary-button" onClick={() => { setEffectWaveform("triangle"); setEffectAttribute("dimmer"); setEffectSpeed(0.5); setEffectSize(0.65); }}>Wave chase</button>
+            </div>
+            <div className="field-grid">
+              <label className="field"><span>Waveform</span><select value={effectWaveform} onChange={e => setEffectWaveform(e.target.value as EffectWaveform)}>{(["sine", "triangle", "saw", "square", "step", "random"] as EffectWaveform[]).map(w => <option key={w} value={w}>{w[0].toUpperCase() + w.slice(1)}</option>)}</select></label>
+              <label className="field"><span>Attribute</span><select value={effectAttribute} onChange={e => setEffectAttribute(e.target.value as ChannelAttribute)}>{(["dimmer", "red", "green", "blue", "white", "pan", "tilt"] as ChannelAttribute[]).map(a => <option key={a} value={a}>{a[0].toUpperCase() + a.slice(1)}</option>)}</select></label>
+              <label className="field"><span>Speed (Hz)</span><input type="number" min="0.01" max="20" step="0.05" value={effectSpeed} onChange={e => setEffectSpeed(Math.max(0.01, Math.min(20, Number(e.target.value))))}/></label>
+              <label className="field"><span>Size</span><input type="number" min="0" max="1" step="0.05" value={effectSize} onChange={e => setEffectSize(Math.max(0, Math.min(1, Number(e.target.value))))}/></label>
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
+              <button className="primary-button" disabled={busy || !status || !fixtures.some(f => f.channels.some(ch => ch.attribute === effectAttribute))} onClick={() => void startEffect()}><Zap size={15}/> Start on matching fixtures</button>
+            </div>
+            {effects.length === 0 ? <div className="empty-state compact">No effects running. Start an effect and it will layer over cue playback; the programmer remains the highest-priority override.</div> : (
+              <div className="scene-grid">{effects.map(effect => <div className="scene-card" key={effect.id}><div className="scene-symbol"><Activity size={18}/></div><div className="scene-info"><strong>{effect.waveform} · {effect.attribute}</strong><small>{effect.fixture_count} fixtures · {effect.speed_hz} Hz · size {effect.size}</small></div><button className="recall-button" disabled={busy} onClick={() => void run(() => api.stopEffect(effect.id))}>STOP</button></div>)}</div>
+            )}
           </section>
           <footer className="footer-note"><Activity size={15}/><span>Local simulator mode · No physical DMX signal is being transmitted</span><span className="footer-spacer"/><CircleHelp size={15}/><span>Patch editor · Universe monitor</span></footer>
           </>
