@@ -172,6 +172,8 @@ pub struct ChannelValueInput { pub value: u8 }
 #[derive(Debug, Deserialize)]
 pub struct MasterInput { pub master: f32 }
 #[derive(Debug, Deserialize)]
+pub struct PlaybackLevelInput { pub level: f32 }
+#[derive(Debug, Deserialize)]
 pub struct BlackoutInput { pub enabled: bool }
 
 #[derive(Debug, Serialize)]
