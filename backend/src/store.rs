@@ -397,6 +397,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn cue_sequences_persist_sparse_tracked_cues_and_delete_atomically() {
+        let pool = test_pool().await;
+        initialize(&pool).await.unwrap();
+        let now = "2026-12-09T20:00:00Z".to_string();
+        let sequence = CueSequence {
+            id: "sunday".into(), name: "Sunday Service".into(),
+            created_at: now.clone(), updated_at: now.clone(),
+        };
+        insert_sequence(&pool, &sequence).await.unwrap();
+        let first = CueRecord {
+            id: "cue-1".into(), sequence_id: "sunday".into(), cue_number: 1,
+            name: "Welcome".into(), fade_seconds: 2.0, created_at: now.clone(),
+            values: std::collections::HashMap::from([("front".into(), vec![Some(255), Some(0)])]),
+        };
+        let second = CueRecord {
+            id: "cue-2".into(), sequence_id: "sunday".into(), cue_number: 2,
+            name: "Worship".into(), fade_seconds: 3.0, created_at: now,
+            values: std::collections::HashMap::from([("front".into(), vec![None, Some(180)])]),
+        };
+        insert_cue(&pool, &first).await.unwrap();
+        insert_cue(&pool, &second).await.unwrap();
+        let cues = load_cues(&pool, "sunday").await.unwrap();
+        assert_eq!(cues.len(), 2);
+        assert_eq!(cues[1].values["front"], vec![None, Some(180)]);
+        let summaries = list_sequences(&pool).await.unwrap();
+        assert_eq!(summaries[0].cue_count, 2);
+        assert!(delete_sequence(&pool, "sunday").await.unwrap());
+        assert!(load_sequence(&pool, "sunday").await.unwrap().is_none());
+        assert!(load_cues(&pool, "sunday").await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn patch_batch_commits_all_fixtures_together() {
         let pool = test_pool().await;
         initialize(&pool).await.unwrap();
