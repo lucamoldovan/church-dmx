@@ -43,7 +43,6 @@ export function ProgrammerPanel({ fixtures, selectedIds, onApplied }: Props) {
     try {
       await next;
       setFeedback("PROGRAMMER VALUES UPDATED");
-      onApplied();
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Could not update selected fixtures");
     } finally {
