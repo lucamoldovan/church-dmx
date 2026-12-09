@@ -546,9 +546,10 @@ async fn update_fixture(State(state): State<AppState>, Path(id): Path<String>, J
         let existing = engine.fixtures.get(&id).cloned().ok_or_else(|| ApiError::not_found("Fixture not found"))?;
         // The editor only changes patch metadata. Never copy temporary live
         // programmer/playback values back into the saved fixture definition.
-        for (index, channel) in fixture.channels.iter_mut().enumerate() {
-            channel.value = existing.channels.get(index)
-                .filter(|previous| previous.attribute == channel.attribute)
+        for channel in fixture.channels.iter_mut() {
+            channel.value = existing.channels.iter()
+                .find(|previous| previous.attribute == channel.attribute && previous.name == channel.name)
+                .or_else(|| existing.channels.iter().find(|previous| previous.attribute == channel.attribute))
                 .map_or(0, |previous| previous.value);
         }
         validate_patch(&engine.fixtures, &fixture, Some(&id))?;
