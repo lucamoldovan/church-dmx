@@ -15,6 +15,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   status: () => request<EngineStatus>("/api/health"),
   fixtures: () => request<Fixture[]>("/api/fixtures"),
+  importPatch: (fixtures: Omit<Fixture, "id">[]) =>
+    request<Fixture[]>("/api/fixtures/import", { method: "POST", body: JSON.stringify({ fixtures }) }),
   universes: () => request<UniverseSnapshot[]>("/api/universes"),
   createFixture: (input: Omit<Fixture, "id">) =>
     request<Fixture>("/api/fixtures", { method: "POST", body: JSON.stringify(input) }),
