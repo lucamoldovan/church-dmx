@@ -161,9 +161,16 @@ pub struct LayerStore {
     /// before HTP/LTP resolution. This is essential: scaling the merged
     /// attribute would incorrectly let one executor's fader affect another.
     owner_levels: HashMap<String, u8>,
+    /// Whether a fixture has a dedicated intensity channel. RGB-only fixtures
+    /// use their emitter channels as the executor-fader target instead.
+    fixture_has_intensity: HashMap<String, bool>,
 }
 
 impl LayerStore {
+    pub fn set_fixture_intensity_capability(&mut self, fixture_id: impl Into<String>, has_intensity: bool) {
+        self.fixture_has_intensity.insert(fixture_id.into(), has_intensity);
+    }
+
     pub fn upsert(
         &mut self,
         key: AttributeKey,
@@ -192,6 +199,7 @@ impl LayerStore {
                 !layers.is_empty()
             }
         });
+        self.fixture_has_intensity.remove(fixture_id);
         removed
     }
 
@@ -244,7 +252,10 @@ impl LayerStore {
         // Applying a fader after HTP would incorrectly scale competing playbacks.
         let adjusted = layers.iter().map(|layer| {
             let mut contribution = layer.contribution.clone();
-            if contribution.blend == BlendMode::Replace {
+            let is_intensity = matches!(key.attribute.as_str(), "dimmer" | "intensity");
+            let is_rgb_emitter = matches!(key.attribute.as_str(), "red" | "green" | "blue" | "white" | "amber" | "uv" | "cyan" | "magenta" | "lime" | "warm_white" | "cold_white");
+            let rgb_only_fixture = !self.fixture_has_intensity.get(&key.fixture_id).copied().unwrap_or(false);
+            if contribution.blend == BlendMode::Replace && (is_intensity || (rgb_only_fixture && is_rgb_emitter)) {
                 let level = self.owner_level(&layer.owner_id) as i32;
                 contribution.value = ((contribution.value as i32 * level + 127) / 255) as i16;
             }
