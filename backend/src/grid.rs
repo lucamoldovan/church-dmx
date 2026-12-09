@@ -1,0 +1,84 @@
+use axum::{extract::State, Json};
+use serde::{Deserialize, Serialize};
+use sqlx::{Row, SqlitePool};
+use crate::{model::{ApiError, Fixture}, AppState};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GridPosition {
+    pub fixture_id: String,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct GridPositionBatch {
+    pub positions: Vec<GridPosition>,
+}
+
+pub async fn initialize(pool: &SqlitePool) -> anyhow::Result<()> {
+    // Kept as a small additive migration independent of the legacy show schema.
+    sqlx::query("CREATE TABLE IF NOT EXISTS grid_schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+        .execute(pool).await?;
+    sqlx::query("CREATE TABLE IF NOT EXISTS fixture_grid_positions (fixture_id TEXT PRIMARY KEY, x INTEGER NOT NULL, y INTEGER NOT NULL, z INTEGER NOT NULL, FOREIGN KEY(fixture_id) REFERENCES fixtures(id) ON DELETE CASCADE)")
+        .execute(pool).await?;
+    sqlx::query("CREATE INDEX IF NOT EXISTS idx_fixture_grid_xyz ON fixture_grid_positions(z,y,x)")
+        .execute(pool).await?;
+    sqlx::query("INSERT OR IGNORE INTO grid_schema_migrations(version) VALUES (1)")
+        .execute(pool).await?;
+    Ok(())
+}
+
+pub async fn load_or_seed(pool: &SqlitePool, fixtures: &[Fixture]) -> Result<Vec<GridPosition>, ApiError> {
+    let mut tx = pool.begin().await.map_err(ApiError::internal)?;
+    for (index, fixture) in fixtures.iter().enumerate() {
+        sqlx::query("INSERT OR IGNORE INTO fixture_grid_positions(fixture_id,x,y,z) VALUES(?,?,?,0)")
+            .bind(&fixture.id).bind((index % 8) as i32).bind((index / 8) as i32)
+            .execute(&mut *tx).await.map_err(ApiError::internal)?;
+    }
+    let rows = sqlx::query("SELECT p.fixture_id,p.x,p.y,p.z FROM fixture_grid_positions p INNER JOIN fixtures f ON f.id=p.fixture_id ORDER BY p.z,p.y,p.x")
+        .fetch_all(&mut *tx).await.map_err(ApiError::internal)?;
+    tx.commit().await.map_err(ApiError::internal)?;
+    rows.into_iter().map(|row| Ok(GridPosition {
+        fixture_id: row.try_get("fixture_id").map_err(ApiError::internal)?,
+        x: row.try_get("x").map_err(ApiError::internal)?,
+        y: row.try_get("y").map_err(ApiError::internal)?,
+        z: row.try_get("z").map_err(ApiError::internal)?,
+    })).collect()
+}
+
+pub async fn save(pool: &SqlitePool, fixtures: &[Fixture], positions: Vec<GridPosition>) -> Result<Vec<GridPosition>, ApiError> {
+    if positions.len() > 512 { return Err(ApiError::bad_request("A grid layout cannot contain more than 512 fixtures")); }
+    let known = fixtures.iter().map(|fixture| fixture.id.as_str()).collect::<std::collections::HashSet<_>>();
+    let mut ids = std::collections::HashSet::new();
+    let mut cells = std::collections::HashSet::new();
+    for position in &positions {
+        if !known.contains(position.fixture_id.as_str()) || !ids.insert(position.fixture_id.as_str()) {
+            return Err(ApiError::bad_request("Grid layout contains an unknown or duplicate fixture"));
+        }
+        if position.x.abs() > 10000 || position.y.abs() > 10000 || position.z.abs() > 10000 {
+            return Err(ApiError::bad_request("Grid coordinates must be between -10000 and 10000"));
+        }
+        if !cells.insert((position.x, position.y, position.z)) {
+            return Err(ApiError::bad_request("Two fixtures cannot occupy the same grid cell"));
+        }
+    }
+    let mut tx = pool.begin().await.map_err(ApiError::internal)?;
+    for position in &positions {
+        sqlx::query("INSERT INTO fixture_grid_positions(fixture_id,x,y,z) VALUES(?,?,?,?) ON CONFLICT(fixture_id) DO UPDATE SET x=excluded.x,y=excluded.y,z=excluded.z")
+            .bind(&position.fixture_id).bind(position.x).bind(position.y).bind(position.z)
+            .execute(&mut *tx).await.map_err(ApiError::internal)?;
+    }
+    tx.commit().await.map_err(ApiError::internal)?;
+    load_or_seed(pool, fixtures).await
+}
+
+pub async fn get_grid(State(state): State<AppState>) -> Result<Json<Vec<GridPosition>>, ApiError> {
+    let fixtures = state.engine.read().await.fixtures.values().cloned().collect::<Vec<_>>();
+    Ok(Json(load_or_seed(&state.pool, &fixtures).await?))
+}
+
+pub async fn put_grid(State(state): State<AppState>, Json(input): Json<GridPositionBatch>) -> Result<Json<Vec<GridPosition>>, ApiError> {
+    let fixtures = state.engine.read().await.fixtures.values().cloned().collect::<Vec<_>>();
+    Ok(Json(save(&state.pool, &fixtures, input.positions).await?))
+}
