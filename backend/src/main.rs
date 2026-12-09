@@ -406,6 +406,7 @@ async fn import_show(
     engine.sequence_paused.clear();
     drop(engine);
     publish(&state, "show.imported").await;
+    drop(_sequence_guard);
     Ok(health(State(state)).await)
 }
 
