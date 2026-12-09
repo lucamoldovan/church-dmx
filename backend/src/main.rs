@@ -69,6 +69,7 @@ async fn main() -> anyhow::Result<()> {
         fixtures: fixtures.into_iter().map(|f| (f.id.clone(), f)).collect(),
         layers: LayerStore::default(),
         activation_order: 0,
+        effects: HashMap::new(),
         blackout: false,
         master: 1.0,
         fade_generation: 0,
