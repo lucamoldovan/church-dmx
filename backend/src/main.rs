@@ -504,11 +504,15 @@ async fn import_fixtures(
     State(state): State<AppState>,
     Json(input): Json<PatchImportInput>,
 ) -> Result<Json<Vec<Fixture>>, ApiError> {
+    let _sequence_guard = state.sequence_ops.lock().await;
     if input.fixtures.is_empty() || input.fixtures.len() > 128 {
         return Err(ApiError::bad_request("Patch import must contain between 1 and 128 fixtures"));
     }
 
     let mut engine = state.engine.write().await;
+    if !engine.sequence_positions.is_empty() {
+        return Err(ApiError::bad_request("Stop active sequences before changing fixture patch data"));
+    }
     let mut candidate_map = engine.fixtures.clone();
     let mut imported = Vec::with_capacity(input.fixtures.len());
     for draft in input.fixtures {
@@ -528,12 +532,16 @@ async fn import_fixtures(
 }
 
 async fn create_fixture(State(state): State<AppState>, Json(input): Json<FixtureInput>) -> Result<Json<Fixture>, ApiError> {
+    let _sequence_guard = state.sequence_ops.lock().await;
     let fixture = input.into_fixture(Uuid::new_v4().to_string())?;
     {
         let mut engine = state.engine.write().await;
-        engine.fade_generation = engine.fade_generation.wrapping_add(1);
+        if !engine.sequence_positions.is_empty() {
+            return Err(ApiError::bad_request("Stop active sequences before changing fixture patch data"));
+        }
         validate_patch(&engine.fixtures, &fixture, None)?;
         store::insert_fixture(&state.pool, &fixture).await.map_err(ApiError::internal)?;
+        engine.fade_generation = engine.fade_generation.wrapping_add(1);
         engine.fixtures.insert(fixture.id.clone(), fixture.clone());
         seed_fixture_layers(&mut engine, &fixture);
     }
