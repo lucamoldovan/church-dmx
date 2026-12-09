@@ -538,7 +538,7 @@ mod tests {
                 },
                 cues: vec![CueRecord {
                     id: "cue".into(), sequence_id: "sequence".into(), cue_number: 1,
-                    name: "Open".into(), fade_seconds: 1.5, created_at: now,
+                    name: "Open".into(), fade_seconds: 1.5, created_at: now.clone(),
                     values: std::collections::HashMap::from([("new".into(), vec![Some(90)])]),
                 }],
             }],
