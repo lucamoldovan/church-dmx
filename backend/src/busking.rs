@@ -294,6 +294,17 @@ mod tests {
     }
 
     #[test]
+    fn momentary_flash_owner_overrides_then_releases_to_sequence_playback() {
+        let mut store = LayerStore::default();
+        let key = AttributeKey::new("front", "dimmer");
+        store.upsert(key.clone(), "playback:sequence:sunday", layer(LayerSource::Playback, 30, 1, BlendMode::Replace, 120)).unwrap();
+        store.upsert(key.clone(), "playback:flash:sunday", layer(LayerSource::Playback, 40, 2, BlendMode::Replace, 255)).unwrap();
+        assert_eq!(store.resolve(&key, AttributeBehavior::HighestTakesPrecedence), Some(255));
+        store.remove_owner("playback:flash:sunday");
+        assert_eq!(store.resolve(&key, AttributeBehavior::HighestTakesPrecedence), Some(120));
+    }
+
+    #[test]
     fn executor_fader_never_scales_pan_or_tilt() {
         let mut store = LayerStore::default();
         store.set_fixture_intensity_capability("moving", true);
