@@ -668,6 +668,9 @@ mod tests {
         let pool = test_pool().await;
         initialize(&pool).await.unwrap();
         insert_fixture(&pool, &fixture("left", 1)).await.unwrap();
+        crate::grid::initialize(&pool).await.unwrap();
+        sqlx::query("INSERT INTO fixture_grid_positions(fixture_id,x,y,z) VALUES('left',1,2,0)")
+            .execute(&pool).await.unwrap();
         insert_group(&pool, &FixtureGroup {
             id: "pair".into(),
             name: "Pair".into(),
@@ -711,6 +714,9 @@ mod tests {
         assert!(load_scenes(&pool).await.unwrap()[0].values.is_empty());
         assert!(load_cues(&pool, "sequence-left").await.unwrap()[0].values.is_empty());
         assert!(load_presets(&pool).await.unwrap().is_empty());
+        let grid_rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM fixture_grid_positions WHERE fixture_id='left'")
+            .fetch_one(&pool).await.unwrap();
+        assert_eq!(grid_rows, 0);
     }
 
     #[tokio::test]
