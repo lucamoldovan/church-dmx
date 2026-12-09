@@ -27,10 +27,10 @@ export const api = {
   createSequence: (name: string) =>
     request<CueSequenceSummary>("/api/sequences", { method: "POST", body: JSON.stringify({ name }) }),
   sequence: (id: string) => request<CueSequenceDocument>(`/api/sequences/${encodeURIComponent(id)}`),
-  recordCue: (id: string, name: string, fade_seconds: number) =>
-    request<unknown>(`/api/sequences/${encodeURIComponent(id)}/cues`, { method: "POST", body: JSON.stringify({ name, fade_seconds }) }),
-  updateCue: (sequenceId: string, cueId: string, name: string, fade_seconds: number) =>
-    request<void>(`/api/sequences/${encodeURIComponent(sequenceId)}/cues/${encodeURIComponent(cueId)}`, { method: "PUT", body: JSON.stringify({ name, fade_seconds }) }),
+  recordCue: (id: string, name: string, fade_seconds: number, delay_seconds: number) =>
+    request<unknown>(`/api/sequences/${encodeURIComponent(id)}/cues`, { method: "POST", body: JSON.stringify({ name, fade_seconds, delay_seconds }) }),
+  updateCue: (sequenceId: string, cueId: string, name: string, fade_seconds: number, delay_seconds: number) =>
+    request<void>(`/api/sequences/${encodeURIComponent(sequenceId)}/cues/${encodeURIComponent(cueId)}`, { method: "PUT", body: JSON.stringify({ name, fade_seconds, delay_seconds }) }),
   deleteCue: (sequenceId: string, cueId: string) =>
     request<void>(`/api/sequences/${encodeURIComponent(sequenceId)}/cues/${encodeURIComponent(cueId)}`, { method: "DELETE" }),
   sequenceTransport: (id: string, action: "go" | "back" | "pause" | "resume" | "stop") =>
