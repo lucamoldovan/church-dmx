@@ -653,8 +653,8 @@ mod tests {
         };
         insert_cue(&pool, &cue).await.unwrap();
 
-        assert!(!update_cue(&pool, "wrong-sequence", "cue-a", "Wrong", 1.0).await.unwrap());
-        assert!(update_cue(&pool, "sequence-a", "cue-a", "Warm wash", 3.5).await.unwrap());
+        assert!(!update_cue(&pool, "wrong-sequence", "cue-a", "Wrong", 1.0, 0.0).await.unwrap());
+        assert!(update_cue(&pool, "sequence-a", "cue-a", "Warm wash", 3.5, 0.75).await.unwrap());
         let updated = load_cues(&pool, "sequence-a").await.unwrap();
         assert_eq!(updated[0].name, "Warm wash");
         assert_eq!(updated[0].fade_seconds, 3.5);
