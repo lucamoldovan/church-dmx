@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BookmarkPlus, Check, Copy, Save, Trash2, WandSparkles } from "lucide-react";
+import { BookmarkPlus, Save, Trash2, WandSparkles } from "lucide-react";
 import { api } from "./api";
 import type { Fixture, Preset, PresetFamily } from "./types";
 
