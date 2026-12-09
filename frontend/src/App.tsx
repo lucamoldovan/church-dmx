@@ -210,7 +210,7 @@ function App() {
     if (!line) return;
     setCommandHistory(current => [line, ...current].slice(0, 5));
     setCommandText("");
-    const [verb, ...parts] = line.split(/\\s+/);
+    const [verb, ...parts] = line.split(/\s+/);
     const command = verb.toUpperCase();
     const argument = parts.join(" ").trim();
 
