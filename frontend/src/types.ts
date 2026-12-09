@@ -85,6 +85,7 @@ export interface CueSummary {
   cue_number: number;
   name: string;
   fade_seconds: number;
+  delay_seconds: number;
   created_at: string;
 }
 
@@ -105,7 +106,7 @@ export interface ShowSequenceFile {
   sequence: { id: string; name: string; created_at: string; updated_at: string };
   cues: Array<{
     id: string; sequence_id: string; cue_number: number; name: string;
-    fade_seconds: number; created_at: string; values: Record<string, Array<number | null>>;
+    fade_seconds: number; delay_seconds: number; created_at: string; values: Record<string, Array<number | null>>;
   }>;
 }
 
