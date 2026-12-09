@@ -12,17 +12,22 @@ type Props = {
 type Cell = { x: number; y: number; z: number };
 const key = (x: number, y: number, z: number) => `${x}:${y}:${z}`;
 
-function matricksOrder(ids: string[], group: number, wings: boolean) {
+function matricksGroups(ids: string[], group: number, wings: boolean) {
   if (!ids.length) return [];
-  const count = Math.max(1, Math.min(32, group));
+  const count = Math.max(1, Math.min(ids.length, 32, group));
   const buckets = Array.from({ length: count }, () => [] as string[]);
   ids.forEach((id, index) => buckets[index % count].push(id));
-  let ordered = buckets.flat();
-  if (wings && ordered.length > 2) {
-    const middle = Math.ceil(ordered.length / 2);
-    ordered = [...ordered.slice(0, middle), ...ordered.slice(middle).reverse()];
-  }
-  return ordered;
+  return buckets.map(bucket => {
+    if (!wings || bucket.length < 3) return bucket;
+    const mirrored: string[] = [];
+    let left = 0;
+    let right = bucket.length - 1;
+    while (left <= right) {
+      mirrored.push(bucket[left++]);
+      if (left <= right) mirrored.push(bucket[right--]);
+    }
+    return mirrored;
+  });
 }
 
 export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Props) {
@@ -63,8 +68,8 @@ export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Prop
     visible.forEach(p => map.set(key(p.x, p.y, p.z), p));
     return map;
   }, [visible]);
-  const transformed = useMemo(() => matricksOrder(selectedIds, group, wings), [selectedIds, group, wings]);
-  const activeSubselection = transformed.length ? transformed[step % transformed.length] : null;
+  const transformed = useMemo(() => matricksGroups(selectedIds, group, wings), [selectedIds, group, wings]);
+  const activeSubselection = new Set(transformed.length ? transformed[step % transformed.length] : []);
 
   useEffect(() => {
     const first = selectedIds.length ? positionById.get(selectedIds[0]) : undefined;
@@ -180,7 +185,7 @@ export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Prop
           {gridCells.map(cell => {
             const fixture = cell.position ? fixtureById.get(cell.position.fixture_id) : undefined;
             const selected = fixture ? selectedIds.includes(fixture.id) : false;
-            const active = fixture && activeSubselection === fixture.id;
+            const active = fixture && activeSubselection.has(fixture.id);
             return <div key={key(cell.x, cell.y, z)} className={cell.x === 0 && cell.y === 0 ? "grid-cell origin-cell" : "grid-cell"}
               onDragOver={event => { if (setup) event.preventDefault(); }}
               onDrop={event => { event.preventDefault(); dropAt(cell.x, cell.y); }}
