@@ -110,10 +110,49 @@ pub async fn insert_fixture(pool: &SqlitePool, fixture: &Fixture) -> anyhow::Res
     Ok(())
 }
 
-pub async fn update_fixture(pool: &SqlitePool, fixture: &Fixture) -> anyhow::Result<()> {
+pub async fn update_fixture(pool: &SqlitePool, fixture: &Fixture, previous: &Fixture) -> anyhow::Result<()> {
+    let mut tx = pool.begin().await?;
     sqlx::query("UPDATE fixtures SET name=?, universe=?, address=?, channels_json=? WHERE id=?")
         .bind(&fixture.name).bind(fixture.universe as i64).bind(fixture.address as i64)
-        .bind(serde_json::to_string(&fixture.channels)?).bind(&fixture.id).execute(pool).await?;
+        .bind(serde_json::to_string(&fixture.channels)?).bind(&fixture.id).execute(&mut *tx).await?;
+
+    // Scene values are absolute channel arrays; cue values are sparse arrays.
+    // Re-map both by semantic attribute so channel reordering/profile edits do
+    // not silently move a red value onto a dimmer or break cue tracking.
+    let scene_rows = sqlx::query("SELECT id,values_json FROM scenes").fetch_all(&mut *tx).await?;
+    for row in scene_rows {
+        let scene_id: String = row.try_get("id")?;
+        let raw: String = row.try_get("values_json")?;
+        let mut values: std::collections::HashMap<String, Vec<u8>> =
+            serde_json::from_str(&raw).context("invalid scene values JSON")?;
+        if let Some(previous_values) = values.get(&fixture.id).cloned() {
+            let remapped = fixture.channels.iter().map(|channel| {
+                previous.channels.iter().position(|old| old.attribute == channel.attribute)
+                    .and_then(|index| previous_values.get(index)).copied().unwrap_or(0)
+            }).collect();
+            values.insert(fixture.id.clone(), remapped);
+            sqlx::query("UPDATE scenes SET values_json=? WHERE id=?")
+                .bind(serde_json::to_string(&values)?).bind(scene_id).execute(&mut *tx).await?;
+        }
+    }
+
+    let cue_rows = sqlx::query("SELECT id,values_json FROM cues").fetch_all(&mut *tx).await?;
+    for row in cue_rows {
+        let cue_id: String = row.try_get("id")?;
+        let raw: String = row.try_get("values_json")?;
+        let mut values: std::collections::HashMap<String, Vec<Option<u8>>> =
+            serde_json::from_str(&raw).context("invalid cue values JSON")?;
+        if let Some(previous_values) = values.get(&fixture.id).cloned() {
+            let remapped = fixture.channels.iter().map(|channel| {
+                previous.channels.iter().position(|old| old.attribute == channel.attribute)
+                    .and_then(|index| previous_values.get(index)).copied().unwrap_or(None)
+            }).collect();
+            values.insert(fixture.id.clone(), remapped);
+            sqlx::query("UPDATE cues SET values_json=? WHERE id=?")
+                .bind(serde_json::to_string(&values)?).bind(cue_id).execute(&mut *tx).await?;
+        }
+    }
+    tx.commit().await?;
     Ok(())
 }
 
