@@ -106,6 +106,7 @@ pub struct CueSummary {
 pub struct CueSequenceDocument {
     pub sequence: CueSequence,
     pub cues: Vec<CueSummary>,
+    pub playback: Option<SequencePlaybackState>,
 }
 
 #[derive(Debug, Deserialize)]
