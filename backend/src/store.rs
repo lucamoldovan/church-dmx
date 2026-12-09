@@ -622,6 +622,18 @@ mod tests {
         let grid = crate::grid::load_or_seed(&pool, &fixtures).await
             .unwrap_or_else(|error| panic!("could not read imported grid: {}", error.message));
         assert_eq!(grid.iter().find(|position| position.fixture_id == "new").map(|position| (position.x, position.y, position.z)), Some((2, 3, 0)));
+
+        // A duplicate grid primary key forces a late insert failure. The
+        // earlier fixture/show deletes and inserts must all roll back.
+        let mut invalid = show.clone();
+        invalid.fixtures = vec![fixture("replacement", 40)];
+        invalid.grid_positions = vec![
+            crate::grid::GridPosition { fixture_id: "replacement".into(), x: 4, y: 4, z: 0 },
+            crate::grid::GridPosition { fixture_id: "replacement".into(), x: 5, y: 5, z: 0 },
+        ];
+        assert!(replace_show(&pool, &invalid).await.is_err());
+        let after_failed_import = load_fixtures(&pool).await.unwrap();
+        assert_eq!(after_failed_import.iter().map(|fixture| fixture.id.as_str()).collect::<Vec<_>>(), vec!["new"]);
     }
 
     #[tokio::test]
