@@ -590,11 +590,27 @@ mod tests {
             created_at: "2026-12-09T10:00:00Z".into(),
             updated_at: "2026-12-09T10:00:00Z".into(),
         }).await.unwrap();
+        let now = "2026-12-09T10:00:00Z".to_string();
+        insert_scene(&pool, &SceneRecord {
+            id: "scene-left".into(), name: "Left".into(), created_at: now.clone(),
+            values: std::collections::HashMap::from([("left".into(), vec![120])]),
+        }).await.unwrap();
+        insert_sequence(&pool, &CueSequence {
+            id: "sequence-left".into(), name: "Left sequence".into(),
+            created_at: now.clone(), updated_at: now.clone(),
+        }).await.unwrap();
+        insert_cue(&pool, &CueRecord {
+            id: "cue-left".into(), sequence_id: "sequence-left".into(), cue_number: 1,
+            name: "Left cue".into(), fade_seconds: 1.0, delay_seconds: 0.0, created_at: now,
+            values: std::collections::HashMap::from([("left".into(), vec![Some(90)])]),
+        }).await.unwrap();
 
         delete_fixture(&pool, "left").await.unwrap();
         let groups = load_groups(&pool).await.unwrap();
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].fixture_ids, vec!["right"]);
+        assert!(load_scenes(&pool).await.unwrap()[0].values.is_empty());
+        assert!(load_cues(&pool, "sequence-left").await.unwrap()[0].values.is_empty());
     }
 
     #[tokio::test]
