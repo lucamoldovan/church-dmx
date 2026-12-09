@@ -8,11 +8,35 @@ pub async fn connect(url: &str) -> anyhow::Result<SqlitePool> {
     Ok(SqlitePoolOptions::new().max_connections(5).connect_with(options).await?)
 }
 
+/// Apply additive, versioned SQLite migrations. Existing prototype databases are
+/// adopted as schema version 1 without dropping or rewriting user data.
 pub async fn initialize(pool: &SqlitePool) -> anyhow::Result<()> {
     sqlx::query("PRAGMA journal_mode = WAL").execute(pool).await?;
     sqlx::query("PRAGMA foreign_keys = ON").execute(pool).await?;
-    sqlx::query("CREATE TABLE IF NOT EXISTS fixtures (id TEXT PRIMARY KEY, name TEXT NOT NULL, universe INTEGER NOT NULL, address INTEGER NOT NULL, channels_json TEXT NOT NULL)").execute(pool).await?;
-    sqlx::query("CREATE TABLE IF NOT EXISTS scenes (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, values_json TEXT NOT NULL)").execute(pool).await?;
+
+    let mut version: i64 = sqlx::query_scalar("PRAGMA user_version").fetch_one(pool).await?;
+    if version < 1 {
+        let mut tx = pool.begin().await?;
+        sqlx::query("CREATE TABLE IF NOT EXISTS fixtures (id TEXT PRIMARY KEY, name TEXT NOT NULL, universe INTEGER NOT NULL, address INTEGER NOT NULL, channels_json TEXT NOT NULL)").execute(&mut *tx).await?;
+        sqlx::query("CREATE TABLE IF NOT EXISTS scenes (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL, values_json TEXT NOT NULL)").execute(&mut *tx).await?;
+        sqlx::query("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").execute(&mut *tx).await?;
+        sqlx::query("INSERT OR IGNORE INTO schema_migrations(version) VALUES (1)").execute(&mut *tx).await?;
+        sqlx::query("PRAGMA user_version = 1").execute(&mut *tx).await?;
+        tx.commit().await?;
+        version = 1;
+    }
+    if version < 2 {
+        let mut tx = pool.begin().await?;
+        sqlx::query("CREATE TABLE IF NOT EXISTS show_files (id TEXT PRIMARY KEY, name TEXT NOT NULL, format_version INTEGER NOT NULL, document_json TEXT NOT NULL, updated_at TEXT NOT NULL)").execute(&mut *tx).await?;
+        sqlx::query("CREATE INDEX IF NOT EXISTS idx_scenes_created_at ON scenes(created_at)").execute(&mut *tx).await?;
+        sqlx::query("INSERT OR IGNORE INTO schema_migrations(version) VALUES (2)").execute(&mut *tx).await?;
+        sqlx::query("PRAGMA user_version = 2").execute(&mut *tx).await?;
+        tx.commit().await?;
+        version = 2;
+    }
+    if version > 2 {
+        anyhow::bail!("Database schema version {} is newer than this server supports", version);
+    }
     Ok(())
 }
 
@@ -28,6 +52,19 @@ pub async fn load_fixtures(pool: &SqlitePool) -> anyhow::Result<Vec<Fixture>> {
             channels: serde_json::from_str(&channels).context("invalid fixture channel JSON")?,
         })
     }).collect()
+}
+
+/// Insert an imported patch as one SQLite transaction. A single invalid row or
+/// constraint failure rolls the entire import back.
+pub async fn insert_fixtures_atomic(pool: &SqlitePool, fixtures: &[Fixture]) -> anyhow::Result<()> {
+    let mut tx = pool.begin().await?;
+    for fixture in fixtures {
+        sqlx::query("INSERT INTO fixtures (id,name,universe,address,channels_json) VALUES (?,?,?,?,?)")
+            .bind(&fixture.id).bind(&fixture.name).bind(fixture.universe as i64).bind(fixture.address as i64)
+            .bind(serde_json::to_string(&fixture.channels)?).execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    Ok(())
 }
 
 pub async fn insert_fixture(pool: &SqlitePool, fixture: &Fixture) -> anyhow::Result<()> {
