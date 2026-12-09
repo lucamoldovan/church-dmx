@@ -1103,14 +1103,20 @@ async fn record_scene(State(state): State<AppState>, Json(input): Json<RecordSce
     if name.is_empty() || name.len() > 64 { return Err(ApiError::bad_request("Scene name must contain 1–64 characters")); }
     let engine = state.engine.read().await;
     if engine.fixtures.is_empty() { return Err(ApiError::bad_request("Patch at least one fixture before recording a scene")); }
+    if input.fixture_ids.iter().any(|id| !engine.fixtures.contains_key(id)) {
+        return Err(ApiError::bad_request("Scene selection contains a fixture that is no longer patched"));
+    }
+    let scope = input.fixture_ids.iter().cloned().collect::<HashSet<_>>();
     let scene = SceneRecord {
         id: Uuid::new_v4().to_string(),
         name: name.to_owned(),
         created_at: chrono::Utc::now().to_rfc3339(),
-        values: engine.fixtures.iter().map(|(id, fixture)| {
-            let live = resolved_fixture(&engine, fixture);
-            (id.clone(), live.channels.iter().map(|c| c.value).collect())
-        }).collect(),
+        values: engine.fixtures.iter()
+            .filter(|(id, _)| scope.is_empty() || scope.contains(*id))
+            .map(|(id, fixture)| {
+                let live = resolved_fixture(&engine, fixture);
+                (id.clone(), live.channels.iter().map(|c| c.value).collect())
+            }).collect(),
     };
     drop(engine);
     store::insert_scene(&state.pool, &scene).await.map_err(ApiError::internal)?;
