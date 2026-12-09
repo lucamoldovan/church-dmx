@@ -25,7 +25,9 @@ The implementation direction is to borrow operational concepts from grandMA3, Da
 - Programmer, playback and effect contributions resolve independently; clearing the programmer reveals the underlying playback.
 - A 30 Hz simulator frame loop emits complete 512-slot universe frames.
 - Show export/import includes patch, groups, scenes, sequences, cues, grid positions and optional preset data.
+- SQLite show replacement now writes the Selection Grid positions in the same transaction as the patch and show data; a failed grid insert rolls the show import back.
 - Older v1 show files without a preset field remain importable; their absence does not delete the separately stored preset pool.
+- Sequence workspace supports cue-name/fade editing and cue deletion while stopped; recording and edits are blocked while the sequence transport is active.
 
 ### Operator interface
 
@@ -61,7 +63,7 @@ The implementation direction is to borrow operational concepts from grandMA3, Da
 6. **Playback fader values are not persisted by the server.** Browser preferences restore them when a sequence is assigned or the UI reconnects; a new browser profile or cleared local storage returns to full level.
 7. **FLASH is implemented, but Temp/Release and crossfade are not.** FLASH is a momentary intensity override. It does not yet provide the full set of professional executor modes.
 8. **Cue timing is incomplete.** Cue-level fade exists, but per-attribute timing, delay, follow/wait, cue parts, loops, tracking disable and restart recovery remain missing.
-9. **Show import is not one transaction across every subsystem.** The SQLite replacement is transactional, but Selection Grid positions are replaced in a separate operation afterward. A failure during grid save could leave show data and grid layout out of sync.
+9. **Show import is now atomic for SQLite show and grid data.** The patch, scenes, groups, sequences, cues, presets (when supplied) and grid positions are replaced in one SQLite transaction. Automated regression coverage verifies the imported grid and checks rollback behavior. Backup/restore points and filesystem-level backup rotation are still missing.
 10. **Automated API integration and restart-recovery tests are missing.** CI currently runs frontend build and Rust unit tests; it does not exercise full REST/WebSocket workflows, browser reconnection, multi-hour playback or server restart recovery.
 
 ### Medium — programmer, presets, fixture profiles and effects
@@ -87,11 +89,11 @@ The implementation direction is to borrow operational concepts from grandMA3, Da
 1. **Executor instances and show persistence:** stable executor IDs, server-side layouts/pages, independent playback instances, saved faders and show-file integration.
 2. **Complete executor modes:** Flash/Temp/Release semantics, fader behavior for scenes and presets, crossfade and safe release on every transport transition.
 3. **Programmer model:** active/inactive layers, Off, Blind, Preview, clear selected attribute, programmer parts and capability-aware attribute controls.
-4. **Sequence sheet:** editable cue numbers/names/timing, follow/wait, cue parts, tracking controls and restart recovery.
+4. **Sequence sheet:** current inline editing covers cue names and fade times plus safe deletion while stopped. Next add editable cue numbering, per-attribute timing, follow/wait, cue parts, tracking controls and restart recovery.
 5. **Preset recipes:** selective/global presets, references/recipes, per-fixture transforms, update/merge/overwrite and cue references.
 6. **Fixture profiles:** manufacturer/model/modes, channel functions, 16-bit attributes, wheel ranges, profile import/export and patch tools.
 7. **Phaser/effects:** multi-step editing, width/direction/wings/blocks/shuffle, tap tempo/BPM, stacked effects and reusable templates.
-8. **Transactional show lifecycle:** include grid positions in the same import transaction, backups, restore points and recovery UX.
+8. **Show lifecycle:** automated backups, restore points, recovery UX and crash/restart recovery tests.
 9. **Visual quality:** consolidate CSS, resizable operator panes, clear fixture/attribute source indicators, keyboard navigation, focus states and screenshot regression coverage.
 10. **Hardware transports:** identify the exact USB adapter model first; implement and test its documented protocol. Add Art-Net/sACN with explicit interface/universe configuration, output arming and fault handling.
 
