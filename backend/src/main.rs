@@ -19,7 +19,7 @@ use busking::{default_behavior, AttributeKey, BlendMode, Contribution, LayerSour
 use effects::{EffectParameters, EffectSummary, StartEffectInput};
 use output::{DmxOutput, SimulatorOutput};
 use sqlx::SqlitePool;
-use std::{collections::{HashMap, HashSet}, net::SocketAddr, path::Path, sync::Arc, time::Duration};
+use std::{collections::{HashMap, HashSet}, net::SocketAddr, path::Path as FilePath, sync::Arc, time::Duration};
 use tokio::sync::{broadcast, RwLock};
 use tower_http::trace::TraceLayer;
 use tracing::{error, info};
