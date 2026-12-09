@@ -112,13 +112,18 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
   useEffect(() => {
     let cancelled = false;
     if (!assignedSequences.length) { setPlayback({}); return; }
-    Promise.all(assignedSequences.map(async id => {
-      try { return [id, (await api.sequence(id)).playback] as const; }
-      catch { return [id, null] as const; }
-    })).then(entries => {
+    const refreshPlayback = async () => {
+      const entries = await Promise.all(assignedSequences.map(async id => {
+        try { return [id, (await api.sequence(id)).playback] as const; }
+        catch { return [id, null] as const; }
+      }));
       if (!cancelled) setPlayback(Object.fromEntries(entries));
-    });
-    return () => { cancelled = true; };
+    };
+    void refreshPlayback();
+    // Sequence transport can also be operated from the sequence sheet or
+    // another console surface. Keep executor lamps/readouts in sync with it.
+    const timer = window.setInterval(() => void refreshPlayback(), 1000);
+    return () => { cancelled = true; window.clearInterval(timer); };
   }, [assignedSequences.join("|")]);
 
   // Re-apply browser-saved fader positions when the dock mounts or a sequence
@@ -132,6 +137,24 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
     }
     return () => { cancelled = true; };
   }, [assignedSequences.join("|")]);
+
+  useEffect(() => {
+    const releaseActiveFlashes = () => {
+      for (const [id, active] of Object.entries(flashingRef.current)) {
+        if (active) void setFlash(id, false);
+      }
+    };
+    const releaseWhenHidden = () => {
+      if (document.visibilityState !== "visible") releaseActiveFlashes();
+    };
+    window.addEventListener("blur", releaseActiveFlashes);
+    document.addEventListener("visibilitychange", releaseWhenHidden);
+    return () => {
+      window.removeEventListener("blur", releaseActiveFlashes);
+      document.removeEventListener("visibilitychange", releaseWhenHidden);
+      releaseActiveFlashes();
+    };
+  }, [sequences, onError]);
 
   function assign(index: number, assignment: Assignment) {
     if (assignment.startsWith("sequence:") && slots.some((slot, slotIndex) => slotIndex !== index && slot.assignment === assignment)) {
