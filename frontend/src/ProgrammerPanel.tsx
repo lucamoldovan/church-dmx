@@ -49,7 +49,18 @@ export function ProgrammerPanel({ fixtures, selectedIds, onApplied }: Props) {
       <div className="programmer-targets">{selected.map((fixture, index) => <span key={fixture.id}>{index + 1}. {fixture.name}</span>)}</div>
       <div className="programmer-attributes">
         {attributes.length ? attributes.map(attribute => <div className="programmer-attribute" key={attribute}>
-          <div className="programmer-attribute-heading"><strong>{labels[attribute]}</strong><span>{currentValue(attribute)}</span></div>
+          <div className="programmer-attribute-heading"><strong>{labels[attribute]}</strong><span>ENCODER</span></div>
+          <div className="programmer-encoder-row">
+            <button type="button" disabled={busy || currentValue(attribute) <= 0} aria-label={`Decrease ${labels[attribute]}`}
+              onClick={() => void apply(attribute, Math.max(0, currentValue(attribute) - 1))}>−</button>
+            <input className="programmer-encoder-value" type="number" min="0" max="255" step="1"
+              value={currentValue(attribute)} disabled={busy} aria-label={`${labels[attribute]} value`}
+              onChange={event => setValues(current => ({ ...current, [attribute]: Math.max(0, Math.min(255, Number(event.target.value) || 0)) }))}
+              onBlur={() => void apply(attribute, currentValue(attribute))}
+              onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}/>
+            <button type="button" disabled={busy || currentValue(attribute) >= 255} aria-label={`Increase ${labels[attribute]}`}
+              onClick={() => void apply(attribute, Math.min(255, currentValue(attribute) + 1))}>+</button>
+          </div>
           <input type="range" min="0" max="255" value={currentValue(attribute)} disabled={busy}
             onChange={event => void apply(attribute, Number(event.target.value))} aria-label={labels[attribute]}/>
           <div className="programmer-range-labels"><span>0</span><span>255</span></div>
