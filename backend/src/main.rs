@@ -121,6 +121,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/sequences", get(list_sequences).post(create_sequence))
         .route("/api/sequences/{id}", get(get_sequence).delete(delete_sequence))
         .route("/api/sequences/{id}/cues", post(record_cue))
+        .route("/api/sequences/{id}/cues/{cue_id}", put(update_cue).delete(delete_cue))
         .route("/api/sequences/{id}/transport", post(sequence_transport))
         .route("/api/sequences/{id}/level", put(set_sequence_level))
         .route("/api/sequences/{id}/flash", post(set_sequence_flash))
@@ -1155,6 +1156,49 @@ async fn record_cue(
     store::insert_cue(&state.pool, &cue).await.map_err(ApiError::internal)?;
     publish(&state, "sequences.updated").await;
     Ok(Json(store::cue_summary(&cue)))
+}
+
+async fn update_cue(
+    State(state): State<AppState>,
+    Path((sequence_id, cue_id)): Path<(String, String)>,
+    Json(input): Json<UpdateCueInput>,
+) -> Result<StatusCode, ApiError> {
+    let name = input.name.trim();
+    if name.is_empty() || name.len() > 64 {
+        return Err(ApiError::bad_request("Cue name must contain 1–64 characters"));
+    }
+    if !input.fade_seconds.is_finite() || !(0.0..=60.0).contains(&input.fade_seconds) {
+        return Err(ApiError::bad_request("Cue fade must be between 0 and 60 seconds"));
+    }
+    if store::load_sequence(&state.pool, &sequence_id).await.map_err(ApiError::internal)?.is_none() {
+        return Err(ApiError::not_found("Cue sequence not found"));
+    }
+    if state.engine.read().await.sequence_positions.contains_key(&sequence_id) {
+        return Err(ApiError::bad_request("Stop the sequence before editing its cue sheet"));
+    }
+    if !store::update_cue(&state.pool, &sequence_id, &cue_id, name, input.fade_seconds)
+        .await.map_err(ApiError::internal)? {
+        return Err(ApiError::not_found("Cue not found in this sequence"));
+    }
+    publish(&state, "sequences.updated").await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn delete_cue(
+    State(state): State<AppState>,
+    Path((sequence_id, cue_id)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    if store::load_sequence(&state.pool, &sequence_id).await.map_err(ApiError::internal)?.is_none() {
+        return Err(ApiError::not_found("Cue sequence not found"));
+    }
+    if state.engine.read().await.sequence_positions.contains_key(&sequence_id) {
+        return Err(ApiError::bad_request("Stop the sequence before editing its cue sheet"));
+    }
+    if !store::delete_cue(&state.pool, &sequence_id, &cue_id).await.map_err(ApiError::internal)? {
+        return Err(ApiError::not_found("Cue not found in this sequence"));
+    }
+    publish(&state, "sequences.updated").await;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn sequence_transport(
