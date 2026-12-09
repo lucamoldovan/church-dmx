@@ -37,7 +37,7 @@ This document records the current operator-facing console structure and distingu
 This is an actively developed console foundation, not a finished replacement for a commercial lighting desk.
 
 - Output is still simulator-only; no Art-Net, sACN, or USB DMX transmission is enabled.
-- Executor slots currently provide scene recall and sequence transport buttons. Per-executor faders, Flash/Temp, executor pages, and server-side assignment storage are not implemented.
+- Executor assignments remain browser-local and currently support eight slots on one page. Sequence slots have independent faders; scene slots do not yet have faders. Flash/Temp/Release, executor pages, and server-side assignment storage are not implemented. Sequence fader levels are currently in-memory server state and reset after a server restart.
 - Programmer controls are currently slider-based. Full encoder banks, active/inactive layers, blind/preview, and programmer parts are not implemented.
 - Preset pools, recipe-based storage, cue parts, advanced tracking, and a full phaser editor remain future work.
 - The fixture profile editor currently supports manually defined channel maps; it is not yet a comprehensive manufacturer fixture library.
