@@ -29,6 +29,10 @@ export const api = {
   sequence: (id: string) => request<CueSequenceDocument>(`/api/sequences/${encodeURIComponent(id)}`),
   recordCue: (id: string, name: string, fade_seconds: number) =>
     request<unknown>(`/api/sequences/${encodeURIComponent(id)}/cues`, { method: "POST", body: JSON.stringify({ name, fade_seconds }) }),
+  updateCue: (sequenceId: string, cueId: string, name: string, fade_seconds: number) =>
+    request<void>(`/api/sequences/${encodeURIComponent(sequenceId)}/cues/${encodeURIComponent(cueId)}`, { method: "PUT", body: JSON.stringify({ name, fade_seconds }) }),
+  deleteCue: (sequenceId: string, cueId: string) =>
+    request<void>(`/api/sequences/${encodeURIComponent(sequenceId)}/cues/${encodeURIComponent(cueId)}`, { method: "DELETE" }),
   sequenceTransport: (id: string, action: "go" | "back" | "pause" | "resume" | "stop") =>
     request<SequencePlaybackState>(`/api/sequences/${encodeURIComponent(id)}/transport`, { method: "POST", body: JSON.stringify({ action }) }),
   setSequenceLevel: (id: string, level: number) =>
