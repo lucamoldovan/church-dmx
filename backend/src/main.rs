@@ -88,6 +88,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/health", get(health))
         .route("/api/fixtures", get(list_fixtures).post(create_fixture))
         .route("/api/fixtures/import", post(import_fixtures))
+        .route("/api/groups", get(list_groups).post(create_group))
+        .route("/api/groups/{id}", put(update_group).delete(delete_group))
         .route("/api/fixtures/{id}", put(update_fixture).delete(delete_fixture))
         .route("/api/fixtures/{id}/channels/{index}", put(set_channel))
         .route("/api/programmer/clear", post(clear_programmer))
@@ -170,6 +172,86 @@ async fn list_fixtures(State(state): State<AppState>) -> Json<Vec<Fixture>> {
     let mut fixtures = engine.fixtures.values().map(|fixture| resolved_fixture(&engine, fixture)).collect::<Vec<_>>();
     fixtures.sort_by(|a, b| a.universe.cmp(&b.universe).then(a.address.cmp(&b.address)));
     Json(fixtures)
+}
+
+async fn list_groups(State(state): State<AppState>) -> Result<Json<Vec<FixtureGroup>>, ApiError> {
+    Ok(Json(store::load_groups(&state.pool).await.map_err(ApiError::internal)?))
+}
+
+fn validate_group(
+    fixtures: &HashMap<String, Fixture>,
+    input: FixtureGroupInput,
+    id: String,
+    created_at: String,
+) -> Result<FixtureGroup, ApiError> {
+    let name = input.name.trim();
+    if name.is_empty() || name.len() > 64 {
+        return Err(ApiError::bad_request("Group name must contain 1–64 characters"));
+    }
+    if input.fixture_ids.is_empty() || input.fixture_ids.len() > 128 {
+        return Err(ApiError::bad_request("A group must contain between 1 and 128 fixtures"));
+    }
+    let mut seen = HashSet::new();
+    for fixture_id in &input.fixture_ids {
+        if !seen.insert(fixture_id) {
+            return Err(ApiError::bad_request("A group cannot contain the same fixture twice"));
+        }
+        if !fixtures.contains_key(fixture_id) {
+            return Err(ApiError::bad_request(format!("Fixture {} is not in the current patch", fixture_id)));
+        }
+    }
+    let updated_at = chrono::Utc::now().to_rfc3339();
+    Ok(FixtureGroup {
+        id,
+        name: name.to_owned(),
+        fixture_ids: input.fixture_ids,
+        created_at,
+        updated_at,
+    })
+}
+
+async fn create_group(
+    State(state): State<AppState>,
+    Json(input): Json<FixtureGroupInput>,
+) -> Result<Json<FixtureGroup>, ApiError> {
+    let engine = state.engine.read().await;
+    let group = validate_group(&engine.fixtures, input, Uuid::new_v4().to_string(), chrono::Utc::now().to_rfc3339())?;
+    drop(engine);
+    let existing = store::load_groups(&state.pool).await.map_err(ApiError::internal)?;
+    if existing.iter().any(|item| item.name.eq_ignore_ascii_case(&group.name)) {
+        return Err(ApiError::bad_request("A fixture group with this name already exists"));
+    }
+    store::insert_group(&state.pool, &group).await.map_err(ApiError::internal)?;
+    publish(&state, "groups.updated").await;
+    Ok(Json(group))
+}
+
+async fn update_group(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(input): Json<FixtureGroupInput>,
+) -> Result<Json<FixtureGroup>, ApiError> {
+    let engine = state.engine.read().await;
+    let existing = store::load_groups(&state.pool).await.map_err(ApiError::internal)?;
+    let previous = existing.iter().find(|item| item.id == id)
+        .ok_or_else(|| ApiError::not_found("Fixture group not found"))?;
+    let created_at = previous.created_at.clone();
+    let group = validate_group(&engine.fixtures, input, id.clone(), created_at)?;
+    drop(engine);
+    if existing.iter().any(|item| item.id != id && item.name.eq_ignore_ascii_case(&group.name)) {
+        return Err(ApiError::bad_request("A fixture group with this name already exists"));
+    }
+    store::update_group(&state.pool, &group).await.map_err(ApiError::internal)?;
+    publish(&state, "groups.updated").await;
+    Ok(Json(group))
+}
+
+async fn delete_group(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
+    if !store::delete_group(&state.pool, &id).await.map_err(ApiError::internal)? {
+        return Err(ApiError::not_found("Fixture group not found"));
+    }
+    publish(&state, "groups.updated").await;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Import an entire patch atomically. Every fixture is validated against the
