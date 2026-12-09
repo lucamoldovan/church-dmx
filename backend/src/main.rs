@@ -112,6 +112,9 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/fixtures/{id}", put(update_fixture).delete(delete_fixture))
         .route("/api/fixtures/{id}/channels/{index}", put(set_channel))
         .route("/api/programmer/clear", post(clear_programmer))
+        .route("/api/presets", get(list_presets).post(create_preset))
+        .route("/api/presets/{id}", put(update_preset).delete(delete_preset))
+        .route("/api/presets/{id}/apply", post(apply_preset))
         .route("/api/effects", get(list_effects).post(start_effect))
         .route("/api/effects/{id}", delete(stop_effect))
         .route("/api/universes", get(list_universes))
@@ -565,6 +568,109 @@ async fn clear_programmer(State(state): State<AppState>) -> Json<EngineStatus> {
     state.engine.write().await.layers.remove_owner("programmer");
     publish(&state, "dmx.updated").await;
     health(State(state)).await
+}
+
+const PRESET_FAMILIES: &[&str] = &["dimmer", "position", "color", "beam", "focus", "all"];
+
+fn validate_preset(input: PresetInput, id: String, created_at: String, updated_at: String) -> Result<PresetRecord, ApiError> {
+    let name = input.name.trim();
+    if name.is_empty() || name.len() > 64 { return Err(ApiError::bad_request("Preset name must contain 1–64 characters")); }
+    if !PRESET_FAMILIES.contains(&input.family.as_str()) { return Err(ApiError::bad_request("Preset family must be dimmer, position, color, beam, focus or all")); }
+    if input.values.is_empty() || input.values.len() > 128 { return Err(ApiError::bad_request("A preset must contain values for 1–128 fixtures")); }
+    let allowed = |attribute: &str| match input.family.as_str() {
+        "dimmer" => matches!(attribute, "dimmer" | "intensity"),
+        "position" => matches!(attribute, "pan" | "pan_fine" | "tilt" | "tilt_fine"),
+        "color" => matches!(attribute, "red" | "green" | "blue" | "white" | "amber" | "uv" | "cyan" | "magenta" | "lime" | "warm_white" | "cold_white" | "color_wheel"),
+        "beam" => matches!(attribute, "shutter" | "gobo" | "prism" | "iris" | "zoom"),
+        "focus" => matches!(attribute, "focus"),
+        _ => true,
+    };
+    for (fixture_id, attributes) in &input.values {
+        if fixture_id.trim().is_empty() || attributes.is_empty() || attributes.len() > 32 {
+            return Err(ApiError::bad_request("Preset contains an invalid fixture or attribute set"));
+        }
+        if attributes.keys().any(|attribute| !allowed(attribute)) {
+            return Err(ApiError::bad_request(format!("Preset family {} cannot contain one of the supplied attributes", input.family)));
+        }
+    }
+    Ok(PresetRecord { id, name: name.to_owned(), family: input.family, created_at, updated_at, values: input.values })
+}
+
+async fn list_presets(State(state): State<AppState>) -> Result<Json<Vec<PresetRecord>>, ApiError> {
+    Ok(Json(store::load_presets(&state.pool).await.map_err(ApiError::internal)?))
+}
+
+async fn create_preset(State(state): State<AppState>, Json(input): Json<PresetInput>) -> Result<Json<PresetRecord>, ApiError> {
+    let now = chrono::Utc::now().to_rfc3339();
+    let preset = validate_preset(input, Uuid::new_v4().to_string(), now.clone(), now)?;
+    store::insert_preset(&state.pool, &preset).await.map_err(|error| {
+        ApiError::bad_request(format!("Could not store preset (names must be unique): {}", error))
+    })?;
+    publish(&state, "presets.updated").await;
+    Ok(Json(preset))
+}
+
+async fn update_preset(State(state): State<AppState>, Path(id): Path<String>, Json(input): Json<PresetInput>) -> Result<Json<PresetRecord>, ApiError> {
+    let existing = store::load_presets(&state.pool).await.map_err(ApiError::internal)?
+        .into_iter().find(|preset| preset.id == id)
+        .ok_or_else(|| ApiError::not_found("Preset not found"))?;
+    let preset = validate_preset(input, id, existing.created_at, chrono::Utc::now().to_rfc3339())?;
+    if !store::update_preset(&state.pool, &preset).await.map_err(ApiError::internal)? {
+        return Err(ApiError::not_found("Preset not found"));
+    }
+    publish(&state, "presets.updated").await;
+    Ok(Json(preset))
+}
+
+async fn delete_preset(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
+    if !store::delete_preset(&state.pool, &id).await.map_err(ApiError::internal)? {
+        return Err(ApiError::not_found("Preset not found"));
+    }
+    publish(&state, "presets.updated").await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn apply_preset(State(state): State<AppState>, Path(id): Path<String>, Json(input): Json<ApplyPresetInput>) -> Result<Json<EngineStatus>, ApiError> {
+    if input.fixture_ids.is_empty() || input.fixture_ids.len() > 128 {
+        return Err(ApiError::bad_request("Select between 1 and 128 target fixtures"));
+    }
+    let preset = store::load_presets(&state.pool).await.map_err(ApiError::internal)?
+        .into_iter().find(|preset| preset.id == id)
+        .ok_or_else(|| ApiError::not_found("Preset not found"))?;
+    let mut engine = state.engine.write().await;
+    let mut seen = HashSet::new();
+    for fixture_id in &input.fixture_ids {
+        if !seen.insert(fixture_id) { return Err(ApiError::bad_request("Preset target fixtures must be unique")); }
+        if !engine.fixtures.contains_key(fixture_id) {
+            return Err(ApiError::not_found(format!("Fixture {} was not found", fixture_id)));
+        }
+    }
+    // A preset stores semantic attributes, not channel offsets. This lets a
+    // palette recorded from one fixture type apply to compatible target types.
+    let mut source_attributes: HashMap<String, u8> = HashMap::new();
+    for attributes in preset.values.values() {
+        for (attribute, value) in attributes { source_attributes.entry(attribute.clone()).or_insert(*value); }
+    }
+    if source_attributes.is_empty() { return Err(ApiError::bad_request("Preset contains no usable attributes")); }
+    let mut applied = 0usize;
+    for fixture_id in &input.fixture_ids {
+        let fixture = engine.fixtures.get(fixture_id).cloned().expect("validated fixture");
+        for (attribute, value) in &source_attributes {
+            if fixture.channels.iter().any(|channel| channel.attribute == *attribute) {
+                engine.activation_order = engine.activation_order.wrapping_add(1);
+                let activation_order = engine.activation_order;
+                engine.layers.upsert(AttributeKey::new(fixture_id.clone(), attribute.clone()), "programmer", Contribution {
+                    source: LayerSource::Programmer, priority: 100, activation_order,
+                    blend: BlendMode::Replace, value: *value as i16,
+                }).map_err(ApiError::bad_request)?;
+                applied += 1;
+            }
+        }
+    }
+    if applied == 0 { return Err(ApiError::bad_request("None of the selected fixtures support this preset's attributes")); }
+    drop(engine);
+    publish(&state, "dmx.updated").await;
+    Ok(health(State(state)).await)
 }
 
 async fn list_effects(State(state): State<AppState>) -> Json<Vec<EffectSummary>> {
