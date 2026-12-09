@@ -30,11 +30,34 @@ pub async fn initialize(pool: &SqlitePool) -> anyhow::Result<()> {
 }
 
 pub async fn load_or_seed(pool: &SqlitePool, fixtures: &[Fixture]) -> Result<Vec<GridPosition>, ApiError> {
+    let mut ordered = fixtures.to_vec();
+    ordered.sort_by(|a, b| a.universe.cmp(&b.universe).then(a.address.cmp(&b.address)).then(a.id.cmp(&b.id)));
     let mut tx = pool.begin().await.map_err(ApiError::internal)?;
-    for (index, fixture) in fixtures.iter().enumerate() {
+    let existing = sqlx::query("SELECT fixture_id,x,y,z FROM fixture_grid_positions")
+        .fetch_all(&mut *tx).await.map_err(ApiError::internal)?;
+    let mut known = std::collections::HashSet::new();
+    let mut occupied = std::collections::HashSet::new();
+    for row in existing {
+        let id: String = row.try_get("fixture_id").map_err(ApiError::internal)?;
+        let x: i32 = row.try_get("x").map_err(ApiError::internal)?;
+        let y: i32 = row.try_get("y").map_err(ApiError::internal)?;
+        let z: i32 = row.try_get("z").map_err(ApiError::internal)?;
+        known.insert(id);
+        occupied.insert((x, y, z));
+    }
+    let mut next_index = 0i32;
+    for fixture in &ordered {
+        if known.contains(&fixture.id) { continue; }
+        let (x, y) = loop {
+            let x = next_index % 8;
+            let y = next_index / 8;
+            next_index += 1;
+            if !occupied.contains(&(x, y, 0)) { break (x, y); }
+        };
         sqlx::query("INSERT OR IGNORE INTO fixture_grid_positions(fixture_id,x,y,z) VALUES(?,?,?,0)")
-            .bind(&fixture.id).bind((index % 8) as i32).bind((index / 8) as i32)
+            .bind(&fixture.id).bind(x).bind(y)
             .execute(&mut *tx).await.map_err(ApiError::internal)?;
+        occupied.insert((x, y, 0));
     }
     let rows = sqlx::query("SELECT p.fixture_id,p.x,p.y,p.z FROM fixture_grid_positions p INNER JOIN fixtures f ON f.id=p.fixture_id ORDER BY p.z,p.y,p.x")
         .fetch_all(&mut *tx).await.map_err(ApiError::internal)?;
