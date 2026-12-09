@@ -136,8 +136,8 @@ mod tests {
     fn sine_wave_is_repeatable_and_has_expected_quarter_cycle_values() {
         let p = params(Waveform::Sine);
         assert_eq!(evaluate(p, 0.0, 0, 1), evaluate(p, 0.0, 0, 1));
-        assert_eq!(evaluate(p, 0.25, 0, 1).unwrap(), 191);
-        assert_eq!(evaluate(p, 0.75, 0, 1).unwrap(), 64);
+        assert_eq!(evaluate(p, 0.25, 0, 1).unwrap(), 255);
+        assert_eq!(evaluate(p, 0.75, 0, 1).unwrap(), 0);
     }
 
     #[test]
