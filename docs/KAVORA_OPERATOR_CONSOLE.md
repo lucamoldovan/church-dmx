@@ -47,8 +47,9 @@ This is an actively developed console foundation, not a finished replacement for
 
 ## Audit notes
 
-- Playback handlers and the show-import lock/ownership path were reviewed and corrected; the fixes are covered by the backend CI compile/test path.
+- Playback handlers and the show-import lock/ownership path were reviewed and corrected; backend CI caught and verified the compile/ownership fixes.
 - Cue delay timing is stored in an additive SQLite schema migration (version 6). Existing cues migrate with a zero-second delay, and legacy show JSON omitting the field deserializes as zero.
+- Fixture deletion removes its references from groups, scenes, cue data, and preset sources in one database transaction. Fixture profile edits remap stored scene/cue channel arrays by semantic attribute and prune preset attributes the edited personality no longer supports.
 - The executor dock now polls assigned sequence playback state once per second so the sequence sheet and executor bank do not drift apart.
 - Do not interpret simulator frame counts as proof of physical DMX transmission. The simulator remains the only configured output transport.
 
