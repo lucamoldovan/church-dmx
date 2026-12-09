@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { api } from "./api";
 import { SelectionGrid } from "./SelectionGrid";
+import { ProgrammerPanel } from "./ProgrammerPanel";
 import type { CueSequenceDocument, CueSequenceSummary, EffectSummary, EffectWaveform, EngineStatus, Fixture, FixtureChannel, FixtureGroup, Scene, SequencePlaybackState, ShowFile, UniverseSnapshot } from "./types";
 
 type ChannelAttribute = FixtureChannel["attribute"];
@@ -578,6 +579,7 @@ function App() {
           </section>
 
           <SelectionGrid fixtures={fixtures} selectedIds={selectedIds} onSelectionChange={ids => { setSelectedIds(ids); if (ids[0]) setSelectedId(ids[0]); }}/>
+          <ProgrammerPanel fixtures={fixtures} selectedIds={selectedIds} onApplied={() => void refresh()}/>
 
           <section className="panel" id="fixture-panel">
             <div className="panel-header">
