@@ -71,37 +71,43 @@ pub fn resolve_attribute(
     contributions: &[Contribution],
     behavior: AttributeBehavior,
 ) -> Option<u8> {
-    if contributions.is_empty() {
-        return None;
-    }
-
-    // Invalid contributions are ignored here; API/domain validation must reject
-    // them before they enter the live engine.
     let valid: Vec<&Contribution> = contributions.iter()
         .filter(|layer| layer.validate().is_ok())
         .collect();
-    let priority = valid.iter().map(|layer| layer.priority).max()?;
-    let mut active: Vec<&Contribution> = valid.into_iter()
-        .filter(|layer| layer.priority == priority)
-        .collect();
-    if active.is_empty() {
+    if valid.is_empty() {
         return None;
     }
 
-    let replacement = active.iter().copied()
-        .filter(|layer| layer.blend == BlendMode::Replace);
-    let base = match behavior {
-        AttributeBehavior::HighestTakesPrecedence => replacement
-            .max_by(|a, b| a.value.cmp(&b.value).then(a.activation_order.cmp(&b.activation_order))),
-        AttributeBehavior::LatestTakesPrecedence => replacement
-            .max_by_key(|layer| layer.activation_order),
+    // First choose the winning replacement. Relative effects can then modify
+    // that base only when their priority is at least as high as its owner.
+    let replacement_priority = valid.iter()
+        .filter(|layer| layer.blend == BlendMode::Replace)
+        .map(|layer| layer.priority)
+        .max();
+
+    let (mut value, modifier_floor) = if let Some(priority) = replacement_priority {
+        let replacements = valid.iter().copied()
+            .filter(|layer| layer.blend == BlendMode::Replace && layer.priority == priority);
+        let winner = match behavior {
+            AttributeBehavior::HighestTakesPrecedence => replacements
+                .max_by(|a, b| a.value.cmp(&b.value).then(a.activation_order.cmp(&b.activation_order))),
+            AttributeBehavior::LatestTakesPrecedence => replacements
+                .max_by_key(|layer| layer.activation_order),
+        }?;
+        (winner.value as i32, priority)
+    } else {
+        // A modifier-only attribute is still a valid live contribution. Use
+        // only the highest-priority modifier tier as its starting ownership.
+        let priority = valid.iter().map(|layer| layer.priority).max()?;
+        (0, priority)
     };
 
-    let mut value = base.map(|layer| layer.value as i32).unwrap_or(0);
-    active.retain(|layer| layer.blend != BlendMode::Replace);
-    active.sort_by_key(|layer| layer.activation_order);
+    let mut modifiers: Vec<&Contribution> = valid.into_iter()
+        .filter(|layer| layer.blend != BlendMode::Replace && layer.priority >= modifier_floor)
+        .collect();
+    modifiers.sort_by_key(|layer| layer.activation_order);
 
-    for layer in active {
+    for layer in modifiers {
         value = match layer.blend {
             BlendMode::Replace => value,
             BlendMode::Add => value + layer.value as i32,
@@ -190,6 +196,18 @@ mod tests {
         assert_eq!(
             resolve_attribute(&contributions, AttributeBehavior::HighestTakesPrecedence),
             Some(100)
+        );
+    }
+
+    #[test]
+    fn higher_priority_effect_can_modify_a_lower_priority_playback() {
+        let contributions = vec![
+            layer(LayerSource::Playback, 30, 1, BlendMode::Replace, 100),
+            layer(LayerSource::Effect, 50, 2, BlendMode::Add, 40),
+        ];
+        assert_eq!(
+            resolve_attribute(&contributions, AttributeBehavior::HighestTakesPrecedence),
+            Some(140)
         );
     }
 
