@@ -609,7 +609,8 @@ mod tests {
         let presets = load_presets(&pool).await.unwrap();
         assert_eq!(presets.len(), 1);
         assert_eq!(presets[0].name, "Warm Palette");
-        let grid = crate::grid::load_or_seed(&pool, &fixtures).await.unwrap();
+        let grid = crate::grid::load_or_seed(&pool, &fixtures).await
+            .unwrap_or_else(|error| panic!("could not read imported grid: {}", error.message));
         assert_eq!(grid.iter().find(|position| position.fixture_id == "new").map(|position| (position.x, position.y, position.z)), Some((2, 3, 0)));
     }
 
