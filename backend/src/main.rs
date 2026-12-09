@@ -13,6 +13,7 @@ use axum::{
 };
 use futures_util::{SinkExt, StreamExt};
 use model::*;
+use busking::{AttributeBehavior, AttributeKey, BlendMode, Contribution, LayerSource, LayerStore};
 use sqlx::SqlitePool;
 use std::{collections::HashMap, net::SocketAddr, sync::Arc, time::Duration};
 use tokio::sync::{broadcast, RwLock};
@@ -30,6 +31,9 @@ struct AppState {
 #[derive(Clone, Default)]
 struct EngineState {
     fixtures: HashMap<String, Fixture>,
+    /// Live values are owned by layers, never written into fixture definitions.
+    layers: LayerStore,
+    activation_order: u64,
     blackout: bool,
     master: f32,
     fade_generation: u64,
@@ -48,7 +52,16 @@ async fn main() -> anyhow::Result<()> {
     store::initialize(&pool).await?;
 
     let fixtures = store::load_fixtures(&pool).await?;
-    let engine = EngineState { fixtures: fixtures.into_iter().map(|f| (f.id.clone(), f)).collect(), blackout: false, master: 1.0, fade_generation: 0 };
+    let mut engine = EngineState {
+        fixtures: fixtures.into_iter().map(|f| (f.id.clone(), f)).collect(),
+        layers: LayerStore::default(),
+        activation_order: 0,
+        blackout: false,
+        master: 1.0,
+        fade_generation: 0,
+    };
+    let initial_fixtures = engine.fixtures.values().cloned().collect::<Vec<_>>();
+    for fixture in &initial_fixtures { seed_fixture_layers(&mut engine, fixture); }
     let (events, _) = broadcast::channel(128);
     let state = AppState { pool, engine: Arc::new(RwLock::new(engine)), events };
 
@@ -58,6 +71,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/fixtures/import", post(import_fixtures))
         .route("/api/fixtures/{id}", put(update_fixture).delete(delete_fixture))
         .route("/api/fixtures/{id}/channels/{index}", put(set_channel))
+        .route("/api/programmer/clear", post(clear_programmer))
         .route("/api/universes", get(list_universes))
         .route("/api/scenes", get(list_scenes).post(record_scene))
         .route("/api/scenes/{id}", delete(delete_scene))
@@ -82,6 +96,39 @@ async fn publish(state: &AppState, event: &str) {
     let _ = state.events.send(event.to_owned());
 }
 
+fn seed_fixture_layers(engine: &mut EngineState, fixture: &Fixture) {
+    for channel in &fixture.channels {
+        engine.activation_order = engine.activation_order.wrapping_add(1);
+        let key = AttributeKey::new(fixture.id.clone(), channel.attribute.clone());
+        let contribution = Contribution {
+            source: LayerSource::Playback,
+            priority: 10,
+            activation_order: engine.activation_order,
+            blend: BlendMode::Replace,
+            value: channel.value as i16,
+        };
+        let _ = engine.layers.upsert(key, format!("base:{}", fixture.id), contribution);
+    }
+}
+
+fn resolved_fixture(engine: &EngineState, fixture: &Fixture) -> Fixture {
+    let mut resolved = fixture.clone();
+    for channel in &mut resolved.channels {
+        let key = AttributeKey::new(fixture.id.clone(), channel.attribute.clone());
+        channel.value = engine.layers
+            .resolve(&key, AttributeBehavior::LatestTakesPrecedence)
+            .unwrap_or(channel.value);
+    }
+    resolved
+}
+
+fn resolved_fixtures(engine: &EngineState) -> HashMap<String, Fixture> {
+    engine.fixtures.iter()
+        .map(|(id, fixture)| (id.clone(), resolved_fixture(engine, fixture)))
+        .collect()
+}
+
+
 async fn health(State(state): State<AppState>) -> Json<EngineStatus> {
     let engine = state.engine.read().await;
     let universes = engine.fixtures.values().map(|f| f.universe).collect::<std::collections::HashSet<_>>();
@@ -93,7 +140,7 @@ async fn health(State(state): State<AppState>) -> Json<EngineStatus> {
 
 async fn list_fixtures(State(state): State<AppState>) -> Json<Vec<Fixture>> {
     let engine = state.engine.read().await;
-    let mut fixtures = engine.fixtures.values().cloned().collect::<Vec<_>>();
+    let mut fixtures = engine.fixtures.values().map(|fixture| resolved_fixture(&engine, fixture)).collect::<Vec<_>>();
     fixtures.sort_by(|a, b| a.universe.cmp(&b.universe).then(a.address.cmp(&b.address)));
     Json(fixtures)
 }
@@ -135,6 +182,7 @@ async fn create_fixture(State(state): State<AppState>, Json(input): Json<Fixture
         validate_patch(&engine.fixtures, &fixture, None)?;
         store::insert_fixture(&state.pool, &fixture).await.map_err(ApiError::internal)?;
         engine.fixtures.insert(fixture.id.clone(), fixture.clone());
+        seed_fixture_layers(&mut engine, &fixture);
     }
     publish(&state, "fixtures.updated").await;
     Ok(Json(fixture))
@@ -148,7 +196,9 @@ async fn update_fixture(State(state): State<AppState>, Path(id): Path<String>, J
         if !engine.fixtures.contains_key(&id) { return Err(ApiError::not_found("Fixture not found")); }
         validate_patch(&engine.fixtures, &fixture, Some(&id))?;
         store::update_fixture(&state.pool, &fixture).await.map_err(ApiError::internal)?;
+        engine.layers.remove_fixture(&id);
         engine.fixtures.insert(id, fixture.clone());
+        seed_fixture_layers(&mut engine, &fixture);
     }
     publish(&state, "fixtures.updated").await;
     Ok(Json(fixture))
@@ -160,32 +210,46 @@ async fn delete_fixture(State(state): State<AppState>, Path(id): Path<String>) -
         engine.fade_generation = engine.fade_generation.wrapping_add(1);
         if !engine.fixtures.contains_key(&id) { return Err(ApiError::not_found("Fixture not found")); }
         store::delete_fixture(&state.pool, &id).await.map_err(ApiError::internal)?;
+        engine.layers.remove_fixture(&id);
         engine.fixtures.remove(&id);
     }
     publish(&state, "fixtures.updated").await;
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Channel faders write to the temporary programmer layer. They do not mutate
+/// fixture definitions or write to SQLite on every pointer movement.
 async fn set_channel(State(state): State<AppState>, Path((id, index)): Path<(String, usize)>, Json(input): Json<ChannelValueInput>) -> Result<Json<Fixture>, ApiError> {
     let updated = {
         let mut engine = state.engine.write().await;
         engine.fade_generation = engine.fade_generation.wrapping_add(1);
-        let mut updated = engine.fixtures.get(&id).cloned().ok_or_else(|| ApiError::not_found("Fixture not found"))?;
-        let channel = updated.channels.get_mut(index).ok_or_else(|| ApiError::bad_request("Channel index is outside this fixture"))?;
-        channel.value = input.value;
-        // Persist before publishing the new in-memory state so DB failures cannot
-        // leave the live engine and saved patch disagreeing.
-        store::update_fixture(&state.pool, &updated).await.map_err(ApiError::internal)?;
-        engine.fixtures.insert(id, updated.clone());
-        updated
+        let fixture = engine.fixtures.get(&id).cloned().ok_or_else(|| ApiError::not_found("Fixture not found"))?;
+        let channel = fixture.channels.get(index).ok_or_else(|| ApiError::bad_request("Channel index is outside this fixture"))?;
+        engine.activation_order = engine.activation_order.wrapping_add(1);
+        let key = AttributeKey::new(id.clone(), channel.attribute.clone());
+        engine.layers.upsert(key, "programmer", Contribution {
+            source: LayerSource::Programmer,
+            priority: 100,
+            activation_order: engine.activation_order,
+            blend: BlendMode::Replace,
+            value: input.value as i16,
+        }).map_err(ApiError::bad_request)?;
+        resolved_fixture(&engine, &fixture)
     };
     publish(&state, "dmx.updated").await;
     Ok(Json(updated))
 }
 
+async fn clear_programmer(State(state): State<AppState>) -> Json<EngineStatus> {
+    state.engine.write().await.layers.remove_owner("programmer");
+    publish(&state, "dmx.updated").await;
+    health(State(state)).await
+}
+
 async fn list_universes(State(state): State<AppState>) -> Json<Vec<UniverseSnapshot>> {
     let engine = state.engine.read().await;
-    Json(engine::snapshots(&engine.fixtures, engine.master, engine.blackout))
+    let fixtures = resolved_fixtures(&engine);
+    Json(engine::snapshots(&fixtures, engine.master, engine.blackout))
 }
 
 async fn list_scenes(State(state): State<AppState>) -> Result<Json<Vec<SceneSummary>>, ApiError> {
@@ -208,7 +272,10 @@ async fn record_scene(State(state): State<AppState>, Json(input): Json<RecordSce
         id: Uuid::new_v4().to_string(),
         name: name.to_owned(),
         created_at: chrono::Utc::now().to_rfc3339(),
-        values: engine.fixtures.iter().map(|(id, fixture)| (id.clone(), fixture.channels.iter().map(|c| c.value).collect())).collect(),
+        values: engine.fixtures.iter().map(|(id, fixture)| {
+            let live = resolved_fixture(&engine, fixture);
+            (id.clone(), live.channels.iter().map(|c| c.value).collect())
+        }).collect(),
     };
     drop(engine);
     store::insert_scene(&state.pool, &scene).await.map_err(ApiError::internal)?;
@@ -233,7 +300,10 @@ async fn recall_scene(State(state): State<AppState>, Path(id): Path<String>, Jso
         let starting = {
             let state = engine.read().await;
             if state.fade_generation != generation { return; }
-            state.fixtures.iter().map(|(id, f)| (id.clone(), f.channels.iter().map(|c| c.value).collect::<Vec<_>>())).collect::<HashMap<_, _>>()
+            state.fixtures.iter().map(|(id, fixture)| {
+                let live = resolved_fixture(&state, fixture);
+                (id.clone(), live.channels.iter().map(|c| c.value).collect::<Vec<_>>())
+            }).collect::<HashMap<_, _>>()
         };
         let steps = if duration <= 0.0 { 1 } else { (duration * 30.0).ceil() as usize };
         for step in 1..=steps {
@@ -242,12 +312,21 @@ async fn recall_scene(State(state): State<AppState>, Path(id): Path<String>, Jso
                 let mut state = engine.write().await;
                 if state.fade_generation != generation { return; }
                 for (fixture_id, target_values) in &scene.values {
-                    if let Some(fixture) = state.fixtures.get_mut(fixture_id) {
+                    if let Some(fixture) = state.fixtures.get(fixture_id).cloned() {
                         let from = starting.get(fixture_id);
-                        for (index, channel) in fixture.channels.iter_mut().enumerate() {
+                        for (index, channel) in fixture.channels.iter().enumerate() {
                             if let Some(target) = target_values.get(index) {
-                                let initial = from.and_then(|v| v.get(index)).copied().unwrap_or(channel.value);
-                                channel.value = engine::transition_channel(&channel.attribute, initial, *target, progress, step == steps);
+                                let initial = from.and_then(|values| values.get(index)).copied().unwrap_or(channel.value);
+                                let value = engine::transition_channel(&channel.attribute, initial, *target, progress, step == steps);
+                                state.activation_order = state.activation_order.wrapping_add(1);
+                                let key = AttributeKey::new(fixture_id.clone(), channel.attribute.clone());
+                                let _ = state.layers.upsert(key, "playback:scene", Contribution {
+                                    source: LayerSource::Playback,
+                                    priority: 30,
+                                    activation_order: state.activation_order,
+                                    blend: BlendMode::Replace,
+                                    value: value as i16,
+                                });
                             }
                         }
                     }
@@ -258,11 +337,7 @@ async fn recall_scene(State(state): State<AppState>, Path(id): Path<String>, Jso
         }
         let final_state = engine.read().await;
         if final_state.fade_generation != generation { return; }
-        for fixture in final_state.fixtures.values() {
-            if let Err(error) = store::update_fixture(&pool, fixture).await {
-                error!("could not persist recalled scene values: {}", error);
-            }
-        }
+        // Scene playback remains live in memory; saved fixture definitions are untouched.
         let _ = events.send("scene.recalled".into());
     });
     Ok(StatusCode::ACCEPTED)
