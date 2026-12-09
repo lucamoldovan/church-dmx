@@ -13,6 +13,23 @@ pub enum Waveform {
     Random,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct StartEffectInput {
+    pub fixture_ids: Vec<String>,
+    pub attribute: String,
+    pub parameters: EffectParameters,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EffectSummary {
+    pub id: String,
+    pub attribute: String,
+    pub fixture_count: usize,
+    pub waveform: Waveform,
+    pub speed_hz: f32,
+    pub size: f32,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct EffectParameters {
     pub waveform: Waveform,
