@@ -35,3 +35,15 @@ export interface UniverseSnapshot {
   universe: number;
   values: number[];
 }
+
+
+export type EffectWaveform = "sine" | "triangle" | "saw" | "square" | "step" | "random";
+
+export interface EffectSummary {
+  id: string;
+  attribute: string;
+  fixture_count: number;
+  waveform: EffectWaveform;
+  speed_hz: number;
+  size: number;
+}
