@@ -243,7 +243,10 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
                 onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); void setFlash(id, true); }}
                 onPointerUp={() => void setFlash(id, false)}
                 onPointerCancel={() => void setFlash(id, false)}
+                onLostPointerCapture={() => void setFlash(id, false)}
                 onPointerLeave={() => void setFlash(id, false)}
+                onKeyDown={event => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); if (!event.repeat) void setFlash(id, true); } }}
+                onKeyUp={event => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); void setFlash(id, false); } }}
                 onBlur={() => void setFlash(id, false)}><Zap size={11}/><span>FLASH</span></button>
             </>}
           </div>
