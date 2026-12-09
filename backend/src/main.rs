@@ -930,6 +930,17 @@ mod tracked_sequence_tests {
         let mut show = valid_show();
         show.sequences[0].cues[0].fade_seconds = f32::NAN;
         assert!(validate_show_file(&show).is_err());
+
+        let mut show = valid_show();
+        show.sequences[0].cues[0].delay_seconds = f32::NAN;
+        assert!(validate_show_file(&show).is_err());
+    }
+
+    #[test]
+    fn legacy_cue_json_defaults_missing_delay_to_zero() {
+        let legacy = r#"{"id":"cue","sequence_id":"service","cue_number":1,"name":"Welcome","fade_seconds":2.0,"created_at":"2026-12-09T20:00:00Z","values":{}}"#;
+        let cue: CueRecord = serde_json::from_str(legacy).unwrap();
+        assert_eq!(cue.delay_seconds, 0.0);
     }
 
     #[test]
