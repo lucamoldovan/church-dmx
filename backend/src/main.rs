@@ -1281,10 +1281,13 @@ async fn set_sequence_flash(
         return Ok(StatusCode::NO_CONTENT);
     }
     let mut engine = state.engine.write().await;
-    let targets = engine.sequence_targets.get(&id).cloned()
+    let _targets = engine.sequence_targets.get(&id)
         .ok_or_else(|| ApiError::bad_request("Start the sequence before using FLASH"))?;
+    let cues = store::load_cues(&state.pool, &id).await.map_err(ApiError::internal)?;
+    let target_ids = cues.iter().flat_map(|cue| cue.values.keys().cloned()).collect::<HashSet<_>>();
+    if target_ids.is_empty() { return Err(ApiError::bad_request("This sequence has no recorded fixture values")); }
     let mut applied = 0usize;
-    for (fixture_id, _) in targets {
+    for fixture_id in target_ids {
         let Some(fixture) = engine.fixtures.get(&fixture_id).cloned() else { continue; };
         let has_intensity = fixture.channels.iter().any(|channel| matches!(channel.attribute.as_str(), "dimmer" | "intensity"));
         for channel in &fixture.channels {
