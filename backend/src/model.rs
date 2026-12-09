@@ -205,6 +205,9 @@ pub struct ShowFile {
     pub scenes: Vec<SceneRecord>,
     pub groups: Vec<FixtureGroup>,
     pub sequences: Vec<ShowSequenceFile>,
+    /// Optional for backwards compatibility with v1 show files created before preset pools.
+    #[serde(default)]
+    pub presets: Option<Vec<PresetRecord>>,
 }
 
 #[derive(Debug, Serialize)]
