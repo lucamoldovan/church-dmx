@@ -307,7 +307,7 @@ function App() {
   }
 
   function exportPatch() {
-    const payload = { format: "church-dmx-patch", version: 1, exported_at: new Date().toISOString(), fixtures };
+    const payload = { format: "kavora-patch", version: 1, exported_at: new Date().toISOString(), fixtures };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -320,7 +320,7 @@ function App() {
     try {
       const parsed = JSON.parse(await file.text()) as { format?: string; version?: number; fixtures?: Fixture[] };
       if (parsed.format !== "church-dmx-patch" || parsed.version !== 1 || !Array.isArray(parsed.fixtures)) {
-        throw new Error("This is not a supported Church DMX patch file.");
+        throw new Error("This is not a supported KAVORA patch file.");
       }
       await run(async () => {
         // The backend validates the complete patch and commits it in one transaction.
@@ -340,7 +340,7 @@ function App() {
   return (
     <main className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><AudioLines size={21}/></div><div><strong>CHURCH DMX</strong><span>LIGHTING CONTROL</span></div></div>
+        <div className="brand"><div className="brand-mark"><AudioLines size={21}/></div><div><strong>KAVORA</strong><span>LIGHTING CONTROL</span></div></div>
         <div className="side-label">WORKSPACES</div>
         <button className={activeWorkspace === "sunday" ? "nav-item active" : "nav-item"} onClick={() => setActiveWorkspace("sunday")}><Zap size={17}/> Sunday Mode</button>
         <button className={activeWorkspace === "builder" ? "nav-item active" : "nav-item"} onClick={() => setActiveWorkspace("builder")}><SlidersHorizontal size={17}/> Show Builder</button>
