@@ -124,29 +124,28 @@ export function SimpleDesk({
           <input type="number" min="0" max="60" step="0.5" value={fadeSeconds} onChange={e => onFadeChange(Math.max(0, Math.min(60, Number(e.target.value))))}/>
           <span>s</span>
         </label>
-        <button className="desk-danger" disabled={busy || !fixtures.length} onClick={() => void releaseAll()}><RotateCcw size={13}/> RELEASE ALL</button>
+        <button className="desk-danger" disabled={busy || !fixtures.length} onClick={() => void releaseAll()}><RotateCcw size={13}/> ZERO ALL</button>
         <button className={blackout ? "desk-blackout active" : "desk-blackout"} onClick={onBlackout}><Power size={14}/> BLACKOUT</button>
       </div>
 
       {mode === "fixtures" ? (
         <div className="desk-fixture-table">
-          <div className="desk-table-head"><span>FIXTURE / PATCH</span><span>DIMMER</span><span>RED</span><span>GREEN</span><span>BLUE</span><span>SELECT</span></div>
+          <div className="desk-table-head"><span>FIXTURE / PATCH</span><span>CHANNEL FADERS</span><span>SELECT</span></div>
           {visibleFixtures.length === 0 ? <div className="empty-state compact">No fixtures in this selection.</div> : visibleFixtures.map(fixture => {
-            const dimmer = fixture.channels.find(c => c.attribute === "dimmer" || c.attribute === "intensity");
-            const red = fixture.channels.find(c => c.attribute === "red");
-            const green = fixture.channels.find(c => c.attribute === "green");
-            const blue = fixture.channels.find(c => c.attribute === "blue");
             const chosen = selectedIds.includes(fixture.id);
             return <div className={chosen ? "desk-fixture-row selected" : "desk-fixture-row"} key={fixture.id}>
               <button className="desk-fixture-name" onClick={() => onSelectionChange(chosen ? selectedIds.filter(id => id !== fixture.id) : [...selectedIds, fixture.id])}>
                 <strong>{fixture.name}</strong><small>U{fixture.universe} · {fixture.address} · {fixture.channels.length} CH</small>
               </button>
-              {[["dimmer",dimmer],["red",red],["green",green],["blue",blue]].map(([attribute, channel]) => {
-                const ch = channel as typeof dimmer;
-                return <div className="desk-mini-fader" key={attribute as string}>
-                  {ch ? <><input aria-label={`${fixture.name} ${attribute}`} type="range" min="0" max="255" value={ch.value} onChange={e => void setFixtureAttribute(fixture, attribute as string, Number(e.target.value))}/><b>{ch.value}</b></> : <span className="desk-na">—</span>}
-                </div>;
-              })}
+              <div className="desk-fixture-channel-bank">
+                {fixture.channels.map((channel, channelIndex) => <div className="desk-fixture-channel" key={channelIndex}>
+                  <span title={channel.name}>{channel.name}</span>
+                  <input aria-label={`${fixture.name} ${channel.name}`} type="range" min="0" max="255" value={channel.value}
+                    onChange={e => void setValue({ fixture, channelIndex, address: fixture.address + channelIndex, name: channel.name, value: channel.value }, Number(e.target.value))}/>
+                  <b>{channel.value}</b>
+                  <button title="Set channel to zero" onClick={() => void setValue({ fixture, channelIndex, address: fixture.address + channelIndex, name: channel.name, value: channel.value }, 0)}>0</button>
+                </div>)}
+              </div>
               <button className={chosen ? "desk-select-toggle on" : "desk-select-toggle"} onClick={() => onSelectionChange(chosen ? selectedIds.filter(id => id !== fixture.id) : [...selectedIds, fixture.id])}>{chosen ? "SEL" : "—"}</button>
             </div>;
           })}
