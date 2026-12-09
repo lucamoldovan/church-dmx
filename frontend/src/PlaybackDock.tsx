@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, Bookmark, ChevronLeft, ChevronRight, Pause, Play, Square, Zap } from "lucide-react";
+import { ArrowDown, ChevronLeft, ChevronRight, Pause, Play, Square, Zap } from "lucide-react";
 import { api } from "./api";
 import type { CueSequenceSummary, Scene, SequencePlaybackState } from "./types";
 
