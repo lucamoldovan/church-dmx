@@ -20,8 +20,8 @@ A professional, local-first DMX lighting console for venues, live events and pro
 - A 30 Hz monotonic simulator frame loop that evaluates effects and submits complete 512-slot universe frames
 - Versioned SQLite migrations that preserve existing prototype data
 - Reusable fixture groups with validated membership and automatic cleanup when fixtures are deleted
-- Cue sequences with sparse tracking, automatic cue numbering, configurable fades and GO/BACK/PAUSE/RESUME/STOP transport
-- Cue sequences with sparse tracking, automatic cue numbering, configurable cue fades and live GO/BACK/PAUSE/RESUME/STOP transport
+- Cue sequences with sparse tracked values, automatic cue numbering, configurable fades and GO/BACK/PAUSE/RESUME/STOP transport
+- Complete KAVORA show files (versioned JSON) export and validated atomic import for fixtures, scenes, groups, sequences and cues
 - Atomic patch import: full-batch validation and transaction rollback on any conflict
 - A consolidated dashboard snapshot endpoint to keep WebSocket-driven UI refreshes to one request
 - REST API and WebSocket event stream
@@ -56,9 +56,11 @@ Open `http://127.0.0.1:5173`. The API listens at `http://127.0.0.1:8787`.
 
 The backend binds to loopback by default. Do not set `BIND_ADDRESS=0.0.0.0` or expose it to a LAN until authentication, authorization and deployment hardening are implemented.
 
-## Patch import/export
+## Patch and show files
 
 Use **Export patch** to save fixture definitions and channel values as a JSON file. **Import patch** adds those fixtures to the current patch. Existing fixtures are not replaced; conflicting addresses are rejected by the backend.
+
+Use **Export complete show** in Show Builder to save the patch, scenes, fixture groups and cue sequences together as a versioned KAVORA show file. **Import show** replaces the current show only after a confirmation prompt; the backend validates all references and address overlaps before a single SQLite transaction commits the replacement. Export a backup before importing a different show.
 
 ## Not yet implemented
 
@@ -67,8 +69,10 @@ Use **Export patch** to save fixture definitions and channel values as a JSON fi
 - Reusable fixture personalities/profiles and full channel-function ranges
 - Reusable attribute presets
 - Configurable playback executor surfaces and fader modes
-- Persistent effect definitions and show-file import/export including scene/cue/effect content
-- Backup/restore UI and deeper hardware diagnostics
+- Reusable fixture personality library with multiple modes, channel functions and 16-bit attributes
+- Attribute presets/palettes, preset faders and configurable playback executors
+- Persistent effect definitions and reusable effect presets
+- Automatic scheduled backups, restore points and deeper hardware diagnostics
 - USB DMX output, Art-Net and sACN transports
 - Visualizer (intentionally out of scope for now)
 
