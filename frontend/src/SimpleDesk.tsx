@@ -77,24 +77,12 @@ export function SimpleDesk({
     }
   }
 
-  async function setFixtureAttribute(fixture: Fixture, attribute: string, value: number) {
-    const matches = fixture.channels.map((channel, index) => ({ channel, index })).filter(x => x.channel.attribute === attribute);
-    if (!matches.length) return;
-    try {
-      await Promise.all(matches.map(x => api.setChannel(fixture.id, x.index, value)));
-      onRefresh();
-      setMessage(`OK · ${fixture.name} · ${attribute.toUpperCase()} ${value}`);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "FIXTURE UPDATE FAILED");
-    }
-  }
-
-  async function releaseAll() {
+  async function zeroAllChannels() {
     setBusy(true);
     try {
       await Promise.all(fixtures.flatMap(f => f.channels.map((_, i) => api.setChannel(f.id, i, 0))));
       onRefresh();
-      setMessage("ALL PATCHED CHANNELS RELEASED");
+      setMessage("ALL PATCHED CHANNELS SET TO ZERO");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "RELEASE FAILED");
     } finally { setBusy(false); }
@@ -125,7 +113,7 @@ export function SimpleDesk({
           <input type="number" min="0" max="60" step="0.5" value={fadeSeconds} onChange={e => onFadeChange(Math.max(0, Math.min(60, Number(e.target.value))))}/>
           <span>s</span>
         </label>
-        <button className="desk-danger" disabled={busy || !fixtures.length} onClick={() => void releaseAll()}><RotateCcw size={13}/> ZERO ALL</button>
+        <button className="desk-danger" disabled={busy || !fixtures.length} onClick={() => void zeroAllChannels()}><RotateCcw size={13}/> ZERO ALL</button>
         <button className={blackout ? "desk-blackout active" : "desk-blackout"} onClick={onBlackout}><Power size={14}/> BLACKOUT</button>
       </div>
 
