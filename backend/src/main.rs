@@ -548,7 +548,7 @@ async fn update_fixture(State(state): State<AppState>, Path(id): Path<String>, J
                 .map_or(0, |previous| previous.value);
         }
         validate_patch(&engine.fixtures, &fixture, Some(&id))?;
-        store::update_fixture(&state.pool, &fixture).await.map_err(ApiError::internal)?;
+        store::update_fixture(&state.pool, &fixture, &existing).await.map_err(ApiError::internal)?;
         engine.layers.remove_fixture(&id);
         engine.fixtures.insert(id, fixture.clone());
         seed_fixture_layers(&mut engine, &fixture);
