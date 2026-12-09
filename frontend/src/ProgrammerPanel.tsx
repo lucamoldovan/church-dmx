@@ -14,6 +14,7 @@ const labels: Record<string, string> = {
 export function ProgrammerPanel({ fixtures, selectedIds, onApplied }: Props) {
   const [values, setValues] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState("");
   const selected = useMemo(() => fixtures.filter(f => selectedIds.includes(f.id)), [fixtures, selectedIds]);
   const attributes = useMemo(() => {
     const found = new Set<string>();
@@ -32,7 +33,10 @@ export function ProgrammerPanel({ fixtures, selectedIds, onApplied }: Props) {
       await Promise.all(selected.flatMap(f => f.channels.map((channel, index) =>
         channel.attribute === attribute ? api.setChannel(f.id, index, value) : Promise.resolve(undefined)
       )));
+      setFeedback("PROGRAMMER VALUES UPDATED");
       onApplied();
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : "Could not update selected fixtures");
     } finally { setBusy(false); }
   }
   return <section className="panel programmer-panel">
@@ -50,7 +54,7 @@ export function ProgrammerPanel({ fixtures, selectedIds, onApplied }: Props) {
           <div className="programmer-range-labels"><span>0</span><span>255</span></div>
         </div>) : <div className="programmer-empty">Selected fixtures do not share supported attributes.</div>}
       </div>
-      <div className="programmer-footnote">Values are sent to the temporary programmer layer. They are not written into fixture patch definitions.</div>
+      <div className="programmer-footnote">Values are sent to the temporary programmer layer. They are not written into fixture patch definitions. {feedback && ` · ${feedback}`}</div>
     </>}
   </section>;
 }
