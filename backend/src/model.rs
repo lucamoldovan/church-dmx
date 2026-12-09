@@ -63,6 +63,71 @@ pub struct FixtureGroupInput {
     pub fixture_ids: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CueSequence {
+    pub id: String,
+    pub name: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CueRecord {
+    pub id: String,
+    pub sequence_id: String,
+    pub cue_number: u32,
+    pub name: String,
+    pub fade_seconds: f32,
+    pub created_at: String,
+    /// Sparse cue data: None means track the previous cue's value.
+    pub values: std::collections::HashMap<String, Vec<Option<u8>>>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CueSequenceSummary {
+    pub id: String,
+    pub name: String,
+    pub cue_count: usize,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CueSummary {
+    pub id: String,
+    pub sequence_id: String,
+    pub cue_number: u32,
+    pub name: String,
+    pub fade_seconds: f32,
+    pub created_at: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CueSequenceDocument {
+    pub sequence: CueSequence,
+    pub cues: Vec<CueSummary>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateSequenceInput { pub name: String }
+
+#[derive(Debug, Deserialize)]
+pub struct RecordCueInput {
+    pub name: String,
+    #[serde(default)]
+    pub fade_seconds: f32,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SequenceTransportInput { pub action: String }
+
+#[derive(Debug, Serialize)]
+pub struct SequencePlaybackState {
+    pub sequence_id: String,
+    pub current_cue_number: Option<u32>,
+    pub paused: bool,
+}
+
 #[derive(Debug, Serialize)]
 pub struct SceneSummary { pub id: String, pub name: String, pub created_at: String }
 
@@ -105,6 +170,7 @@ pub struct DashboardSnapshot {
     pub universes: Vec<UniverseSnapshot>,
     pub effects: Vec<crate::effects::EffectSummary>,
     pub groups: Vec<FixtureGroup>,
+    pub sequences: Vec<CueSequenceSummary>,
 }
 
 #[derive(Debug, Clone, Serialize)]
