@@ -48,6 +48,21 @@ pub struct PatchImportInput {
     pub fixtures: Vec<FixtureInput>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FixtureGroup {
+    pub id: String,
+    pub name: String,
+    pub fixture_ids: Vec<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct FixtureGroupInput {
+    pub name: String,
+    pub fixture_ids: Vec<String>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct SceneSummary { pub id: String, pub name: String, pub created_at: String }
 
