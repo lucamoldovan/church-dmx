@@ -20,6 +20,7 @@ A professional, local-first DMX lighting console for venues, live events and pro
 - A 30 Hz monotonic simulator frame loop that evaluates effects and submits complete 512-slot universe frames
 - Versioned SQLite migrations that preserve existing prototype data
 - Reusable fixture groups with validated membership and automatic cleanup when fixtures are deleted
+- Cue sequences with sparse tracking, automatic cue numbering, configurable cue fades and live GO/BACK/PAUSE/RESUME/STOP transport
 - Atomic patch import: full-batch validation and transaction rollback on any conflict
 - A consolidated dashboard snapshot endpoint to keep WebSocket-driven UI refreshes to one request
 - REST API and WebSocket event stream
@@ -62,10 +63,9 @@ Use **Export patch** to save fixture definitions and channel values as a JSON fi
 
 - USB DMX output (requires exact adapter identification and testing)
 - Art-Net and sACN output
-- Fixture group management
 - Reusable fixture personalities/profiles and full channel-function ranges
 - Reusable attribute presets
-- Cue lists/sequences, tracking, GO/BACK/PAUSE/STOP and configurable executors
+- Configurable playback executor surfaces and fader modes
 - Persistent effect definitions and show-file import/export including scene/cue/effect content
 - Backup/restore UI and deeper hardware diagnostics
 - USB DMX output, Art-Net and sACN transports
