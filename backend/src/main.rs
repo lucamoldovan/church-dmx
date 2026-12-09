@@ -55,6 +55,7 @@ async fn main() -> anyhow::Result<()> {
     let app = Router::new()
         .route("/api/health", get(health))
         .route("/api/fixtures", get(list_fixtures).post(create_fixture))
+        .route("/api/fixtures/import", post(import_fixtures))
         .route("/api/fixtures/{id}", put(update_fixture).delete(delete_fixture))
         .route("/api/fixtures/{id}/channels/{index}", put(set_channel))
         .route("/api/universes", get(list_universes))
@@ -95,6 +96,35 @@ async fn list_fixtures(State(state): State<AppState>) -> Json<Vec<Fixture>> {
     let mut fixtures = engine.fixtures.values().cloned().collect::<Vec<_>>();
     fixtures.sort_by(|a, b| a.universe.cmp(&b.universe).then(a.address.cmp(&b.address)));
     Json(fixtures)
+}
+
+/// Import an entire patch atomically. Every fixture is validated against the
+/// existing patch and the other fixtures in this import before SQLite is changed.
+async fn import_fixtures(
+    State(state): State<AppState>,
+    Json(input): Json<PatchImportInput>,
+) -> Result<Json<Vec<Fixture>>, ApiError> {
+    if input.fixtures.is_empty() || input.fixtures.len() > 128 {
+        return Err(ApiError::bad_request("Patch import must contain between 1 and 128 fixtures"));
+    }
+
+    let mut engine = state.engine.write().await;
+    let mut candidate_map = engine.fixtures.clone();
+    let mut imported = Vec::with_capacity(input.fixtures.len());
+    for draft in input.fixtures {
+        let fixture = draft.into_fixture(Uuid::new_v4().to_string())?;
+        validate_patch(&candidate_map, &fixture, None)?;
+        candidate_map.insert(fixture.id.clone(), fixture.clone());
+        imported.push(fixture);
+    }
+
+    // Commit the database transaction before publishing the new in-memory patch.
+    store::insert_fixtures_atomic(&state.pool, &imported).await.map_err(ApiError::internal)?;
+    engine.fade_generation = engine.fade_generation.wrapping_add(1);
+    engine.fixtures = candidate_map;
+    drop(engine);
+    publish(&state, "fixtures.updated").await;
+    Ok(Json(imported))
 }
 
 async fn create_fixture(State(state): State<AppState>, Json(input): Json<FixtureInput>) -> Result<Json<Fixture>, ApiError> {
