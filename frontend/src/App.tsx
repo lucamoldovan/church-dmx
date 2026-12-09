@@ -10,11 +10,18 @@ type ChannelAttribute = FixtureChannel["attribute"];
 type FixtureDraft = Omit<Fixture, "id"> & { id?: string };
 
 const attributes: { value: ChannelAttribute; label: string }[] = [
-  { value: "dimmer", label: "Dimmer / Intensity" },
-  { value: "red", label: "Red" }, { value: "green", label: "Green" },
-  { value: "blue", label: "Blue" }, { value: "white", label: "White" },
-  { value: "pan", label: "Pan" }, { value: "tilt", label: "Tilt" },
-  { value: "shutter", label: "Shutter / Strobe" }, { value: "other", label: "Other / Discrete" }
+  { value: "dimmer", label: "Dimmer" }, { value: "intensity", label: "Intensity" },
+  { value: "red", label: "Red" }, { value: "green", label: "Green" }, { value: "blue", label: "Blue" },
+  { value: "white", label: "White" }, { value: "amber", label: "Amber" }, { value: "uv", label: "UV" },
+  { value: "cyan", label: "Cyan" }, { value: "magenta", label: "Magenta" }, { value: "lime", label: "Lime" },
+  { value: "warm_white", label: "Warm white" }, { value: "cold_white", label: "Cold white" },
+  { value: "pan", label: "Pan (coarse)" }, { value: "pan_fine", label: "Pan (fine)" },
+  { value: "tilt", label: "Tilt (coarse)" }, { value: "tilt_fine", label: "Tilt (fine)" },
+  { value: "shutter", label: "Shutter / Strobe" }, { value: "gobo", label: "Gobo" },
+  { value: "prism", label: "Prism" }, { value: "focus", label: "Focus" },
+  { value: "zoom", label: "Zoom" }, { value: "iris", label: "Iris" },
+  { value: "color_wheel", label: "Color wheel" }, { value: "control", label: "Control" },
+  { value: "other", label: "Other / Discrete" }
 ];
 
 const profiles: { name: string; channels: FixtureChannel[] }[] = [
@@ -583,7 +590,7 @@ function App() {
             <div className="field-grid">
               <label className="field"><span>Target group</span><select value={effectGroupId} onChange={e => setEffectGroupId(e.target.value)}><option value="all">All matching fixtures</option>{groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
               <label className="field"><span>Waveform</span><select value={effectWaveform} onChange={e => setEffectWaveform(e.target.value as EffectWaveform)}>{(["sine", "triangle", "saw", "square", "step", "random"] as EffectWaveform[]).map(w => <option key={w} value={w}>{w[0].toUpperCase() + w.slice(1)}</option>)}</select></label>
-              <label className="field"><span>Attribute</span><select value={effectAttribute} onChange={e => setEffectAttribute(e.target.value as ChannelAttribute)}>{(["dimmer", "red", "green", "blue", "white", "pan", "tilt"] as ChannelAttribute[]).map(a => <option key={a} value={a}>{a[0].toUpperCase() + a.slice(1)}</option>)}</select></label>
+              <label className="field"><span>Attribute</span><select value={effectAttribute} onChange={e => setEffectAttribute(e.target.value as ChannelAttribute)}>{(["dimmer", "intensity", "red", "green", "blue", "white", "amber", "uv", "cyan", "magenta", "lime", "warm_white", "cold_white", "pan", "tilt"] as ChannelAttribute[]).map(a => <option key={a} value={a}>{a[0].toUpperCase() + a.slice(1)}</option>)}</select></label>
               <label className="field"><span>Speed (Hz)</span><input type="number" min="0.01" max="20" step="0.05" value={effectSpeed} onChange={e => setEffectSpeed(Math.max(0.01, Math.min(20, Number(e.target.value))))}/></label>
               <label className="field"><span>Size</span><input type="number" min="0" max="1" step="0.05" value={effectSize} onChange={e => setEffectSize(Math.max(0, Math.min(1, Number(e.target.value))))}/></label>
             </div>
