@@ -1106,10 +1106,10 @@ async fn get_sequence(
 
 async fn record_cue(
     State(state): State<AppState>,
-    let _sequence_guard = state.sequence_ops.lock().await;
     Path(sequence_id): Path<String>,
     Json(input): Json<RecordCueInput>,
 ) -> Result<Json<CueSummary>, ApiError> {
+    let _sequence_guard = state.sequence_ops.lock().await;
     let name = input.name.trim();
     if name.is_empty() || name.len() > 64 {
         return Err(ApiError::bad_request("Cue name must contain 1–64 characters"));
@@ -1163,10 +1163,10 @@ async fn record_cue(
 
 async fn update_cue(
     State(state): State<AppState>,
-    let _sequence_guard = state.sequence_ops.lock().await;
     Path((sequence_id, cue_id)): Path<(String, String)>,
     Json(input): Json<UpdateCueInput>,
 ) -> Result<StatusCode, ApiError> {
+    let _sequence_guard = state.sequence_ops.lock().await;
     let name = input.name.trim();
     if name.is_empty() || name.len() > 64 {
         return Err(ApiError::bad_request("Cue name must contain 1–64 characters"));
@@ -1190,9 +1190,9 @@ async fn update_cue(
 
 async fn delete_cue(
     State(state): State<AppState>,
-    let _sequence_guard = state.sequence_ops.lock().await;
     Path((sequence_id, cue_id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
+    let _sequence_guard = state.sequence_ops.lock().await;
     if store::load_sequence(&state.pool, &sequence_id).await.map_err(ApiError::internal)?.is_none() {
         return Err(ApiError::not_found("Cue sequence not found"));
     }
@@ -1208,10 +1208,10 @@ async fn delete_cue(
 
 async fn sequence_transport(
     State(state): State<AppState>,
-    let _sequence_guard = state.sequence_ops.lock().await;
     Path(sequence_id): Path<String>,
     Json(input): Json<SequenceTransportInput>,
 ) -> Result<Json<SequencePlaybackState>, ApiError> {
+    let _sequence_guard = state.sequence_ops.lock().await;
     let _sequence = store::load_sequence(&state.pool, &sequence_id).await.map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::not_found("Cue sequence not found"))?;
     let cues = store::load_cues(&state.pool, &sequence_id).await.map_err(ApiError::internal)?;
@@ -1362,9 +1362,9 @@ async fn set_sequence_flash(
 
 async fn delete_sequence(
     State(state): State<AppState>,
-    let _sequence_guard = state.sequence_ops.lock().await;
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
+    let _sequence_guard = state.sequence_ops.lock().await;
     {
         let mut engine = state.engine.write().await;
         let owner_id = format!("playback:sequence:{}", id);
