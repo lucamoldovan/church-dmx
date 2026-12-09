@@ -130,7 +130,7 @@ mod tests {
 }
 
 pub fn transition_channel(attribute: &str, from: u8, to: u8, progress: f32, final_step: bool) -> u8 {
-    let continuous = matches!(attribute, "dimmer" | "intensity" | "red" | "green" | "blue" | "white" | "amber" | "uv" | "cyan" | "magenta" | "lime" | "warm_white" | "cold_white" | "pan" | "tilt");
+    let continuous = matches!(attribute, "dimmer" | "intensity" | "red" | "green" | "blue" | "white" | "amber" | "uv" | "cyan" | "magenta" | "lime" | "warm_white" | "cold_white" | "pan" | "pan_fine" | "tilt" | "tilt_fine");
     if continuous {
         (from as f32 + (to as f32 - from as f32) * progress.clamp(0.0, 1.0)).round() as u8
     } else if final_step {
