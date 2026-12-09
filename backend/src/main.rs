@@ -1220,6 +1220,7 @@ async fn delete_sequence(
         let owner_generation = engine.owner_fade_generations.entry(owner_id.clone()).or_insert(0);
         *owner_generation = owner_generation.wrapping_add(1);
         engine.layers.remove_owner(&owner_id);
+        engine.layers.clear_owner_level(&owner_id);
         engine.sequence_positions.remove(&id);
         engine.sequence_targets.remove(&id);
         engine.sequence_fade_seconds.remove(&id);
