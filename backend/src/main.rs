@@ -1280,12 +1280,13 @@ async fn set_sequence_flash(
         publish(&state, "sequences.playback").await;
         return Ok(StatusCode::NO_CONTENT);
     }
-    let mut engine = state.engine.write().await;
-    let _targets = engine.sequence_targets.get(&id)
-        .ok_or_else(|| ApiError::bad_request("Start the sequence before using FLASH"))?;
     let cues = store::load_cues(&state.pool, &id).await.map_err(ApiError::internal)?;
     let target_ids = cues.iter().flat_map(|cue| cue.values.keys().cloned()).collect::<HashSet<_>>();
     if target_ids.is_empty() { return Err(ApiError::bad_request("This sequence has no recorded fixture values")); }
+    let mut engine = state.engine.write().await;
+    if !engine.sequence_targets.contains_key(&id) {
+        return Err(ApiError::bad_request("Start the sequence before using FLASH"));
+    }
     let mut applied = 0usize;
     for fixture_id in target_ids {
         let Some(fixture) = engine.fixtures.get(&fixture_id).cloned() else { continue; };
