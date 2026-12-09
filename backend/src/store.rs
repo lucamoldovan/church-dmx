@@ -91,7 +91,29 @@ pub async fn update_fixture(pool: &SqlitePool, fixture: &Fixture) -> anyhow::Res
 }
 
 pub async fn delete_fixture(pool: &SqlitePool, id: &str) -> anyhow::Result<()> {
-    sqlx::query("DELETE FROM fixtures WHERE id=?").bind(id).execute(pool).await?;
+    let mut tx = pool.begin().await?;
+    let rows = sqlx::query("SELECT id,fixture_ids_json FROM fixture_groups")
+        .fetch_all(&mut *tx).await?;
+    for row in rows {
+        let group_id: String = row.try_get("id")?;
+        let raw_ids: String = row.try_get("fixture_ids_json")?;
+        let mut fixture_ids: Vec<String> = serde_json::from_str(&raw_ids)
+            .context("invalid fixture group JSON")?;
+        let before = fixture_ids.len();
+        fixture_ids.retain(|fixture_id| fixture_id != id);
+        if fixture_ids.len() == before { continue; }
+        if fixture_ids.is_empty() {
+            sqlx::query("DELETE FROM fixture_groups WHERE id=?")
+                .bind(group_id).execute(&mut *tx).await?;
+        } else {
+            sqlx::query("UPDATE fixture_groups SET fixture_ids_json=?,updated_at=? WHERE id=?")
+                .bind(serde_json::to_string(&fixture_ids)?)
+                .bind(chrono::Utc::now().to_rfc3339())
+                .bind(group_id).execute(&mut *tx).await?;
+        }
+    }
+    sqlx::query("DELETE FROM fixtures WHERE id=?").bind(id).execute(&mut *tx).await?;
+    tx.commit().await?;
     Ok(())
 }
 
