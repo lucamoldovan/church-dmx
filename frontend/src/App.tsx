@@ -311,7 +311,7 @@ function App() {
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
-    anchor.href = url; anchor.download = "church-dmx-patch.json"; anchor.click();
+    anchor.href = url; anchor.download = "kavora-patch.json"; anchor.click();
     URL.revokeObjectURL(url);
   }
 
@@ -319,7 +319,7 @@ function App() {
     if (!file) return;
     try {
       const parsed = JSON.parse(await file.text()) as { format?: string; version?: number; fixtures?: Fixture[] };
-      if (parsed.format !== "church-dmx-patch" || parsed.version !== 1 || !Array.isArray(parsed.fixtures)) {
+      if (parsed.format !== "kavora-patch" || parsed.version !== 1 || !Array.isArray(parsed.fixtures)) {
         throw new Error("This is not a supported KAVORA patch file.");
       }
       await run(async () => {
