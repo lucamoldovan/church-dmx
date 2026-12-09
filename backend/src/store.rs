@@ -187,7 +187,8 @@ mod tests {
         let pool = test_pool().await;
         initialize(&pool).await.unwrap();
 
-        let result = insert_fixtures_atomic(&pool, &[fixture("duplicate", 1), fixture("duplicate", 20)]);
+        let batch = [fixture("duplicate", 1), fixture("duplicate", 20)];
+        let result = insert_fixtures_atomic(&pool, &batch);
         assert!(result.await.is_err());
 
         let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM fixtures")
