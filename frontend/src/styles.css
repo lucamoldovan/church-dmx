@@ -684,3 +684,14 @@ button:disabled{cursor:not-allowed;opacity:.42}
 .playback-dock-page button{width:21px;height:20px;display:grid;place-items:center;background:#171b1f;border:1px solid #394149;color:#b9c1c9;padding:0}
 .playback-dock-page button:disabled{opacity:.3;cursor:not-allowed}
 .playback-dock-page button:not(:disabled):hover{border-color:var(--accent);color:#fff}
+
+
+/* Cue sheet inline edit controls. Editing is disabled while the sequence is running. */
+.cue-row{grid-template-columns:34px minmax(0,1fr) 52px auto auto auto;gap:7px;align-items:center}
+.cue-edit-name,.cue-edit-fade{height:25px;min-width:0;padding:0 6px;background:#090d10;border:1px solid #46515b;border-radius:0;color:#e0e6eb;font:8px var(--mono)}
+.cue-edit-fade{width:62px;text-align:right}
+.cue-action{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-height:23px;padding:2px 6px;background:#1a2228;border:1px solid #3b4650;border-radius:0;color:#aab5bd;font:700 7px var(--mono);letter-spacing:.3px}
+.cue-action:hover:not(:disabled){background:#29343d;border-color:#697782;color:#edf1f4}
+.cue-action.danger{color:#d58b83}
+.cue-action:disabled{opacity:.35;cursor:not-allowed}
+@media(max-width:760px){.cue-row{grid-template-columns:28px minmax(0,1fr) 44px auto;}.cue-row .cue-action{font-size:6px;padding:2px 4px}}
