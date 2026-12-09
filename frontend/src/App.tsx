@@ -275,12 +275,12 @@ function App() {
               <div className="section-heading"><div><span className="eyebrow">GLOBAL CONTROL</span><h3>Grand master</h3></div><strong className="value-readout">{master}%</strong></div>
               <input aria-label="Grand master" type="range" min="0" max="100" value={master} onChange={e => void changeMaster(Number(e.target.value))}/>
               <div className="range-labels"><span>0%</span><span>100%</span></div>
+              <button className="secondary-button" style={{ marginTop: 10 }} disabled={!status || busy} onClick={() => void run(() => api.clearProgrammer())}>
+                <X size={15}/> Clear programmer
+              </button>
             </div>
             <button className={status?.blackout ? "blackout-card engaged" : "blackout-card"} disabled={!status || busy} onClick={() => void run(() => api.blackout(!status?.blackout))}>
               <Power size={22}/><span>{status?.blackout ? "BLACKOUT ACTIVE" : "BLACKOUT"}</span><small>{status?.blackout ? "Click to restore dimmer output" : "Set patched dimmer channels to zero"}</small>
-            </button>
-            <button className="secondary-button" disabled={!status || busy} onClick={() => void run(() => api.clearProgrammer())}>
-              <X size={15}/> Clear programmer
             </button>
           </section>
 
