@@ -6,8 +6,8 @@ This document records the current operator-facing console structure and distingu
 
 - A persistent navigation rail switches between Live, Simple Desk, Patch, Fixture Grid, Programmer, Presets, Sequences, Scenes, Effects, and DMX Output workspaces.
 - The system bar exposes engine connectivity, transport type, Grand Master, Blackout, and refresh.
-- The bottom playback bank contains eight assignable on-screen executors (101–108). Sequence assignments have individual 0–100% faders resolved by the backend before HTP/LTP arbitration.
-- Executor assignments are saved in the current browser profile. A scene assignment recalls the scene using the configured fade time. A sequence assignment supports Go, Back, Pause/Resume, and Stop through the existing sequence transport API.
+- The bottom playback bank contains 32 assignable on-screen executors (101–132) across four pages of eight. Sequence assignments support GO/BACK/PAUSE/RESUME/STOP, independent 0–100% faders resolved before HTP/LTP arbitration, and momentary FLASH. A sequence can occupy only one executor slot at a time.
+- Executor assignments, page selection, and fader positions are saved in the current browser profile. Saved sequence fader positions are reapplied to the backend when assigned. A scene assignment recalls the scene using the configured fade time; a sequence assignment supports Go, Back, Pause/Resume, Stop, level, and momentary Flash.
 - The command line remains available in each workspace.
 
 ## Working areas
@@ -41,7 +41,7 @@ This is an actively developed console foundation, not a finished replacement for
 - Executor assignments remain browser-local and currently support eight slots on one page. Sequence slots have independent faders; scene slots do not yet have faders. Flash/Temp/Release, executor pages, and server-side assignment storage are not implemented. Sequence fader levels are currently in-memory server state and reset after a server restart.
 - Programmer controls are currently slider-based. Full encoder banks, active/inactive layers, blind/preview, and programmer parts are not implemented.
 - Preset pools now store absolute attribute values and apply them to compatible selected fixtures. Recipe/reference presets, preset references inside cues, per-fixture recipe transforms and preset playback faders remain future work.
-- Executor assignments are still browser-local, limited to one eight-slot page, and not shared as part of the show. Sequence fader levels are in-memory and reset after a server restart. Scene executors do not yet have independent faders.
+- Executor assignments remain browser-local and are not shared as part of the show. The four pages are local operator banks, not server-side executor layouts. Sequence fader levels are held in server memory and restored from browser preferences when the bank loads; scene executors do not yet have independent faders. Temp, Release, crossfade and independent instances of the same sequence are not implemented.
 - The fixture profile editor currently supports manually defined channel maps; it is not yet a comprehensive manufacturer fixture library.
 
 ## Verification
