@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, CircleStop, Pause, Play, RotateCcw, Square } from "lucide-react";
+import { ArrowDown, Pause, Play, Square } from "lucide-react";
 import { api } from "./api";
 import type { CueSequenceSummary, Scene, SequencePlaybackState } from "./types";
 
@@ -20,7 +20,16 @@ const initialSlots: Slot[] = Array.from({ length: 8 }, (_, index) => ({
 }));
 
 export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onError }: PlaybackDockProps) {
-  const [slots, setSlots] = useState<Slot[]>(initialSlots);
+  const [slots, setSlots] = useState<Slot[]>(() => {
+    try {
+      const saved = window.localStorage.getItem("kavora.executor-bank.v1");
+      if (saved) {
+        const parsed = JSON.parse(saved) as Slot[];
+        if (Array.isArray(parsed) && parsed.length === 8 && parsed.every(slot => typeof slot.assignment === "string" && typeof slot.label === "string")) return parsed;
+      }
+    } catch { /* Start with an empty executor bank when saved preferences are unavailable. */ }
+    return initialSlots;
+  });
   const [busySlot, setBusySlot] = useState<number | null>(null);
   const [playback, setPlayback] = useState<Record<string, SequencePlaybackState | null>>({});
   const [feedback, setFeedback] = useState("PLAYBACK READY");
@@ -29,6 +38,10 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
     () => [...new Set(slots.flatMap(slot => slot.assignment.startsWith("sequence:") ? [slot.assignment.slice(9)] : []))],
     [slots]
   );
+
+  useEffect(() => {
+    try { window.localStorage.setItem("kavora.executor-bank.v1", JSON.stringify(slots)); } catch { /* Playback remains usable without local preference storage. */ }
+  }, [slots]);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,7 +91,7 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
     <div className="playback-dock-head">
       <div className="playback-dock-title"><span className="playback-live-dot"/><strong>PLAYBACK</strong><small>EXECUTOR BANK · PAGE 1</small></div>
       <div className="playback-dock-feedback">{feedback}</div>
-      <div className="playback-dock-page"><button disabled title="Previous executor page"><ArrowDown size={12}/></button><span>1 / 8</span><button disabled title="Next executor page"><ArrowUp size={12}/></button></div>
+      <div className="playback-dock-page">BANK 1 · 8 EXECUTORS</div>
     </div>
     <div className="playback-executors">
       {slots.map((slot, index) => {
@@ -97,7 +110,7 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
           <div className="executor-assignment" title={assigned?.name ?? "No playback assigned"}>{assigned?.name ?? "EMPTY EXECUTOR"}</div>
           <div className="executor-controls">
             <button className="executor-go" disabled={!slot.assignment || busySlot !== null} onClick={() => void execute(index, "go")} title="Go / Recall"><Play size={13}/><span>GO</span></button>
-            {isScene ? <button className="executor-stop" disabled={!slot.assignment || busySlot !== null} onClick={() => void execute(index, "go")} title="Recall scene again"><RotateCcw size={12}/></button> : <>
+            {isScene ? null : <>
               <button disabled={!slot.assignment || busySlot !== null} onClick={() => void execute(index, "back")} title="Previous cue"><ArrowDown size={12}/></button>
               <button disabled={!slot.assignment || busySlot !== null} onClick={() => void execute(index, sequenceState?.paused ? "resume" : "pause")} title={sequenceState?.paused ? "Resume" : "Pause"}>{sequenceState?.paused ? <Play size={12}/> : <Pause size={12}/>}</button>
               <button disabled={!slot.assignment || busySlot !== null} onClick={() => void execute(index, "stop")} title="Stop sequence"><Square size={11}/></button>
