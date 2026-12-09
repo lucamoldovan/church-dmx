@@ -18,7 +18,7 @@ The strongest architectural choice is the attribute ownership model. It gives th
 - The backend's default bind address is loopback-only (`127.0.0.1:8787`).
 - The only output implementation is `SimulatorOutput`; the output trait accepts complete 512-slot universe frames.
 - The engine frame loop runs at approximately 30 Hz and resolves fixture attributes before producing simulator frames.
-- The current patch, scenes, groups, sequences and cues use SQLite. Fixture grid positions have a separate additive migration.
+- The current patch, scenes, groups, sequences, cues and typed preset pools use SQLite. Fixture grid positions have a separate additive migration.
 - Executor assignments in the browser are saved in localStorage, not in the show database.
 
 ## Findings by severity
@@ -40,7 +40,7 @@ The strongest architectural choice is the attribute ownership model. It gives th
 ### Medium — programmer, patch and effects
 
 9. **Programmer interaction is slider-centric.** Encoder-style attribute controls, active/inactive value state, Off, Blind, Preview, programmer parts, and an explicit programmer Store/Update workflow are missing.
-10. **Preset pools are not implemented.** There is no typed color/position/beam/intensity preset model, recipe/reference semantics, preset storage or recall workflow.
+10. **Preset pools are now implemented at a basic absolute-value level.** Dimmer, Position, Color, Beam, Focus and All families are validated and persisted; compatible selected fixtures receive semantic attribute values through the programmer layer. Recipe/reference semantics, per-fixture transforms, preset references in cues and preset playback remain missing.
 11. **Fixture profiles are starter/manual channel maps.** A reusable profile library with modes, channel-function ranges, 16-bit attribute pairing, wheel ranges, capabilities, versioning and import/export is missing.
 12. **Effects need a complete authoring and playback workflow.** The engine has supported waveform evaluation and safety filtering, but a full phaser editor, editable curves, phase spread/grouping controls, BPM/tap-tempo workflow, stackable effect racks, and reusable effect templates are incomplete.
 13. **The UI still needs a consistency pass.** Several layout rules are appended as successive CSS override sections. Consolidate the stylesheet into workspace/component sections, add visual regression coverage, and test the console at the intended operator display resolutions.
@@ -54,14 +54,15 @@ The strongest architectural choice is the attribute ownership model. It gives th
 - Added a compact sequence executor fader to the playback dock.
 - Preserved the sequence fader setting across Stop/Go in the current server process; deleting the sequence clears its fader setting.
 - Added unit coverage for independent owner levels and level reset semantics.
+- Added a persistent SQLite preset pool with family validation, CRUD endpoints, cross-fixture attribute matching, a dedicated Presets workspace, and optional backward-compatible show-file export/import.
 
-This is the first slice of a proper executor model, not the finished executor system. It currently gives one fader per sequence owner, not one independent instance per executor slot. Scene executors do not yet have faders.
+This is the first slice of a proper executor model, not the finished executor system. It currently gives one fader per sequence owner, not one independent instance per executor slot. Scene executors do not yet have faders. The fader scales dimmer/intensity, or RGB emitter channels only on fixtures without a dedicated intensity channel; it deliberately does not scale pan, tilt, shutter, or control attributes.
 
 ## Required next implementation order
 
 1. **Complete playback instances:** stable executor IDs, independent instances even when the same sequence is assigned twice, per-instance levels, GO/BACK/PAUSE/RESUME/STOP, Flash/Temp/Release, executor pages, and server-side assignment persistence.
 2. **Persist show/operator data:** versioned show schema for presets and executor layouts, transactional import/export, automatic backup/restore points, and restart-recovery tests.
-3. **Build typed preset pools:** attribute-family validation, absolute and referenced values, group/fixture recipes, recall timing, and clear/update semantics.
+3. **Extend typed preset pools:** recipe/reference values, group/fixture recipes, per-fixture transforms, preset references in cues, recall timing, and clear/update/merge semantics.
 4. **Upgrade the programmer:** encoder banks, active/inactive state, clear/off, blind/preview, programmer parts and fixture attribute families.
 5. **Finish cue/sequence editing:** cue timing, tracking controls, cue parts, sequence settings, and robust transport state.
 6. **Finish effects/phasers:** deterministic clock tests, phase/width/direction/spread, beat sync/tap tempo, stacked effects, templates and safe attribute filtering.
