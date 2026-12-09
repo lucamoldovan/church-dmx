@@ -226,11 +226,12 @@ async fn set_channel(State(state): State<AppState>, Path((id, index)): Path<(Str
         let fixture = engine.fixtures.get(&id).cloned().ok_or_else(|| ApiError::not_found("Fixture not found"))?;
         let channel = fixture.channels.get(index).ok_or_else(|| ApiError::bad_request("Channel index is outside this fixture"))?;
         engine.activation_order = engine.activation_order.wrapping_add(1);
+        let activation_order = engine.activation_order;
         let key = AttributeKey::new(id.clone(), channel.attribute.clone());
         engine.layers.upsert(key, "programmer", Contribution {
             source: LayerSource::Programmer,
             priority: 100,
-            activation_order: engine.activation_order,
+            activation_order,
             blend: BlendMode::Replace,
             value: input.value as i16,
         }).map_err(ApiError::bad_request)?;
@@ -318,11 +319,12 @@ async fn recall_scene(State(state): State<AppState>, Path(id): Path<String>, Jso
                                 let initial = from.and_then(|values| values.get(index)).copied().unwrap_or(channel.value);
                                 let value = engine::transition_channel(&channel.attribute, initial, *target, progress, step == steps);
                                 state.activation_order = state.activation_order.wrapping_add(1);
+                                let activation_order = state.activation_order;
                                 let key = AttributeKey::new(fixture_id.clone(), channel.attribute.clone());
                                 let _ = state.layers.upsert(key, "playback:scene", Contribution {
                                     source: LayerSource::Playback,
                                     priority: 30,
-                                    activation_order: state.activation_order,
+                                    activation_order,
                                     blend: BlendMode::Replace,
                                     value: value as i16,
                                 });
