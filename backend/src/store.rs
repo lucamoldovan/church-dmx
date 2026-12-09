@@ -290,6 +290,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn deleting_fixture_detaches_it_from_groups_and_removes_empty_groups() {
+        let pool = test_pool().await;
+        initialize(&pool).await.unwrap();
+        insert_fixture(&pool, &fixture("left", 1)).await.unwrap();
+        insert_group(&pool, &FixtureGroup {
+            id: "pair".into(),
+            name: "Pair".into(),
+            fixture_ids: vec!["left".into(), "right".into()],
+            created_at: "2026-12-09T10:00:00Z".into(),
+            updated_at: "2026-12-09T10:00:00Z".into(),
+        }).await.unwrap();
+        insert_group(&pool, &FixtureGroup {
+            id: "single".into(),
+            name: "Single".into(),
+            fixture_ids: vec!["left".into()],
+            created_at: "2026-12-09T10:00:00Z".into(),
+            updated_at: "2026-12-09T10:00:00Z".into(),
+        }).await.unwrap();
+
+        delete_fixture(&pool, "left").await.unwrap();
+        let groups = load_groups(&pool).await.unwrap();
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].fixture_ids, vec!["right"]);
+    }
+
+    #[tokio::test]
     async fn patch_batch_commits_all_fixtures_together() {
         let pool = test_pool().await;
         initialize(&pool).await.unwrap();
