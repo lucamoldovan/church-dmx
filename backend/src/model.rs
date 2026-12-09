@@ -230,6 +230,7 @@ pub struct DashboardSnapshot {
 #[derive(Debug, Clone, Serialize)]
 pub struct UniverseSnapshot { pub universe: u16, pub values: Vec<u8> }
 
+#[derive(Debug)]
 pub struct ApiError { pub status: StatusCode, pub message: String }
 impl ApiError {
     pub fn bad_request(message: impl Into<String>) -> Self { Self { status: StatusCode::BAD_REQUEST, message: message.into() } }
