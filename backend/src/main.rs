@@ -170,7 +170,7 @@ fn resolved_fixtures(engine: &EngineState) -> HashMap<String, Fixture> {
 
 
 async fn dashboard_snapshot(State(state): State<AppState>) -> Result<Json<DashboardSnapshot>, ApiError> {
-    let (status, mut fixtures, universes, mut effects) = {
+    let (status, fixtures, universes, effects) = {
         let engine = state.engine.read().await;
         let universes = engine.fixtures.values().map(|fixture| fixture.universe)
             .collect::<std::collections::HashSet<_>>();
@@ -960,7 +960,7 @@ async fn sequence_transport(
     Path(sequence_id): Path<String>,
     Json(input): Json<SequenceTransportInput>,
 ) -> Result<Json<SequencePlaybackState>, ApiError> {
-    let sequence = store::load_sequence(&state.pool, &sequence_id).await.map_err(ApiError::internal)?
+    let _sequence = store::load_sequence(&state.pool, &sequence_id).await.map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::not_found("Cue sequence not found"))?;
     let cues = store::load_cues(&state.pool, &sequence_id).await.map_err(ApiError::internal)?;
     let action = input.action.trim().to_ascii_lowercase();
