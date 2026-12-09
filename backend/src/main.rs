@@ -345,10 +345,14 @@ fn validate_show_file(show: &ShowFile) -> Result<(), ApiError> {
                 name: preset.name.clone(), family: preset.family.clone(), values: preset.values.clone(),
             }, preset.id.clone(), preset.created_at.clone(), preset.updated_at.clone())?;
             for (fixture_id, attributes) in &validated.values {
-                let fixture = fixtures.get(fixture_id).ok_or_else(|| ApiError::bad_request(format!("Preset references missing fixture {}", fixture_id)))?;
-                for attribute in attributes.keys() {
-                    if !fixture.channels.iter().any(|channel| channel.attribute == *attribute) {
-                        return Err(ApiError::bad_request(format!("Preset attribute {} is not patched on fixture {}", attribute, fixture.name)));
+                // Source fixture IDs are capture provenance, not runtime
+                // dependencies. A palette remains portable after its source
+                // fixture is removed from the patch.
+                if let Some(fixture) = fixtures.get(fixture_id) {
+                    for attribute in attributes.keys() {
+                        if !fixture.channels.iter().any(|channel| channel.attribute == *attribute) {
+                            return Err(ApiError::bad_request(format!("Preset attribute {} is not patched on fixture {}", attribute, fixture.name)));
+                        }
                     }
                 }
             }
