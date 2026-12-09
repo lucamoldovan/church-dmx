@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity, AlertTriangle, CircleHelp, Download, Lightbulb, Plus,
-  Power, Radio, Save, SlidersHorizontal, Trash2, Upload, Zap, X
+  Power, Radio, Save, SlidersHorizontal, Trash2, Upload, Zap, X, Pencil
 } from "lucide-react";
 import { api } from "./api";
 import { SelectionGrid } from "./SelectionGrid";
@@ -104,6 +104,9 @@ function App() {
   const [sequenceDocument, setSequenceDocument] = useState<CueSequenceDocument | null>(null);
   const [sequencePlayback, setSequencePlayback] = useState<SequencePlaybackState | null>(null);
   const [cueName, setCueName] = useState("");
+  const [editingCueId, setEditingCueId] = useState("");
+  const [editingCueName, setEditingCueName] = useState("");
+  const [editingCueFade, setEditingCueFade] = useState(2);
   const [commandText, setCommandText] = useState("");
   const [commandFeedback, setCommandFeedback] = useState("READY — type HELP for available commands.");
   const [commandHistory, setCommandHistory] = useState<string[]>([]);
@@ -392,6 +395,34 @@ function App() {
     });
   }
 
+  function beginCueEdit(cue: CueSequenceDocument["cues"][number]) {
+    setEditingCueId(cue.id);
+    setEditingCueName(cue.name);
+    setEditingCueFade(cue.fade_seconds);
+  }
+
+  async function saveCueEdit() {
+    if (!selectedSequenceId || !editingCueId || !editingCueName.trim()) return;
+    await run(async () => {
+      await api.updateCue(selectedSequenceId, editingCueId, editingCueName.trim(), editingCueFade);
+      const document = await api.sequence(selectedSequenceId);
+      setSequenceDocument(document);
+      setSequencePlayback(document.playback);
+      setEditingCueId("");
+    });
+  }
+
+  async function removeCue(cue: CueSequenceDocument["cues"][number]) {
+    if (!selectedSequenceId || !window.confirm(`Delete cue ${cue.cue_number} · ${cue.name}?`)) return;
+    await run(async () => {
+      await api.deleteCue(selectedSequenceId, cue.id);
+      const document = await api.sequence(selectedSequenceId);
+      setSequenceDocument(document);
+      setSequencePlayback(document.playback);
+      if (editingCueId === cue.id) setEditingCueId("");
+    });
+  }
+
   async function transportSequence(action: "go" | "back" | "pause" | "resume" | "stop") {
     if (!selectedSequenceId) return;
     await run(async () => {
@@ -593,7 +624,20 @@ function App() {
                 <button className="primary-button" disabled={busy || !cueName.trim() || fixtures.length === 0} onClick={() => void recordCue()}><Save size={15}/> Record cue</button>
               </div>
               {sequenceDocument.cues.length === 0 ? <div className="empty-state compact">Set your fixtures to the first look, then record Cue 1. Change only what should be different before recording the next cue — unchanged values track automatically.</div> :
-                <div className="cue-list">{sequenceDocument.cues.map(cue => <div key={cue.id} className={sequencePlayback?.current_cue_number === cue.cue_number ? "cue-row active" : "cue-row"}><strong>{cue.cue_number}</strong><span>{cue.name}</span><small>{cue.fade_seconds.toFixed(1)}s</small>{sequencePlayback?.current_cue_number === cue.cue_number && <em>{sequencePlayback.paused ? "PAUSED" : "LIVE"}</em>}</div>)}</div>}
+                <div className="cue-list">{sequenceDocument.cues.map(cue => <div key={cue.id} className={sequencePlayback?.current_cue_number === cue.cue_number ? "cue-row active" : "cue-row"}>
+                  <strong>{cue.cue_number}</strong>
+                  {editingCueId === cue.id ? <>
+                    <input className="cue-edit-name" aria-label="Cue name" value={editingCueName} maxLength={64} onChange={event => setEditingCueName(event.target.value)}/>
+                    <input className="cue-edit-fade" aria-label="Cue fade seconds" type="number" min="0" max="60" step="0.1" value={editingCueFade} onChange={event => setEditingCueFade(Math.max(0, Math.min(60, Number(event.target.value))))}/>
+                    <button className="cue-action" disabled={busy || !editingCueName.trim() || sequencePlayback?.current_cue_number != null} onClick={() => void saveCueEdit()}>SAVE</button>
+                    <button className="cue-action" onClick={() => setEditingCueId("")}>CANCEL</button>
+                  </> : <>
+                    <span>{cue.name}</span><small>{cue.fade_seconds.toFixed(1)}s</small>
+                    {sequencePlayback?.current_cue_number === cue.cue_number && <em>{sequencePlayback.paused ? "PAUSED" : "LIVE"}</em>}
+                    <button className="cue-action" disabled={busy || sequencePlayback?.current_cue_number != null} title="Edit cue name and fade" onClick={() => beginCueEdit(cue)}><Pencil size={11}/> EDIT</button>
+                    <button className="cue-action danger" disabled={busy || sequencePlayback?.current_cue_number != null} title="Delete cue" onClick={() => void removeCue(cue)}><Trash2 size={11}/> DELETE</button>
+                  </>}
+                </div>)}</div>}
               <div className="sequence-footer"><span>GO advances · BACK returns · PAUSE holds · STOP releases this sequence</span><button className="icon-button danger" title="Delete sequence" onClick={() => { if (window.confirm(`Delete sequence ${sequenceDocument.sequence.name} and all its cues?`)) void run(async () => { await api.deleteSequence(selectedSequenceId); setSequenceDocument(null); setSequencePlayback(null); }); }}><Trash2 size={14}/></button></div>
             </div>}
             {sequences.length === 0 && <div className="empty-state compact">Create a sequence to build a repeatable service or show rundown.</div>}
