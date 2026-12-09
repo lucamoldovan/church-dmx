@@ -79,13 +79,13 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
     setFlashing(current => ({ ...current, [id]: enabled }));
     const task = flashQueue.current.then(async () => {
       await api.setSequenceFlash(id, enabled);
-      setFeedback(enabled ? `FLASH · ${sequences.find(item => item.id === id)?.name ?? "SEQUENCE"}` : "FLASH RELEASED");
+      setFeedback(enabled ? `FLASH · ${sequencesRef.current.find(item => item.id === id)?.name ?? "SEQUENCE"}` : "FLASH RELEASED");
     }).catch(error => {
       flashingRef.current = { ...flashingRef.current, [id]: false };
       setFlashing(current => ({ ...current, [id]: false }));
       const message = error instanceof Error ? error.message : "FLASH COMMAND FAILED";
       setFeedback(`ERROR · ${message}`);
-      onError(message);
+      onErrorRef.current(message);
     });
     flashQueue.current = task;
     return task;
