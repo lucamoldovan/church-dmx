@@ -76,22 +76,41 @@ pub async fn save(pool: &SqlitePool, fixtures: &[Fixture], positions: Vec<GridPo
     if positions.len() > 512 { return Err(ApiError::bad_request("A grid layout cannot contain more than 512 fixtures")); }
     let known = fixtures.iter().map(|fixture| fixture.id.as_str()).collect::<std::collections::HashSet<_>>();
     let mut ids = std::collections::HashSet::new();
-    let mut cells = std::collections::HashSet::new();
     for position in &positions {
         if !known.contains(position.fixture_id.as_str()) || !ids.insert(position.fixture_id.as_str()) {
             return Err(ApiError::bad_request("Grid layout contains an unknown or duplicate fixture"));
         }
-        if !(-32..=32).contains(&position.x) || !(-10000..=10000).contains(&position.y) || !(-10000..=10000).contains(&position.z) {
+        if !(-32..=32).contains(&position.x) || !(-32..=32).contains(&position.y) || !(-32..=32).contains(&position.z) {
             return Err(ApiError::bad_request("Grid coordinates must be between -32 and 32"));
         }
-        if !cells.insert((position.x, position.y, position.z)) {
+    }
+
+    let mut tx = pool.begin().await.map_err(ApiError::internal)?;
+    let rows = sqlx::query("SELECT fixture_id,x,y,z FROM fixture_grid_positions")
+        .fetch_all(&mut *tx).await.map_err(ApiError::internal)?;
+    let mut candidate = std::collections::HashMap::<String, (i32, i32, i32)>::new();
+    for row in rows {
+        let id: String = row.try_get("fixture_id").map_err(ApiError::internal)?;
+        if known.contains(id.as_str()) {
+            candidate.insert(id, (
+                row.try_get("x").map_err(ApiError::internal)?,
+                row.try_get("y").map_err(ApiError::internal)?,
+                row.try_get("z").map_err(ApiError::internal)?,
+            ));
+        }
+    }
+    for position in &positions {
+        candidate.insert(position.fixture_id.clone(), (position.x, position.y, position.z));
+    }
+    let mut cells = std::collections::HashSet::new();
+    for (x, y, z) in candidate.values() {
+        if !cells.insert((*x, *y, *z)) {
             return Err(ApiError::bad_request("Two fixtures cannot occupy the same grid cell"));
         }
     }
-    let mut tx = pool.begin().await.map_err(ApiError::internal)?;
-    for position in &positions {
+    for (fixture_id, (x, y, z)) in &candidate {
         sqlx::query("INSERT INTO fixture_grid_positions(fixture_id,x,y,z) VALUES(?,?,?,?) ON CONFLICT(fixture_id) DO UPDATE SET x=excluded.x,y=excluded.y,z=excluded.z")
-            .bind(&position.fixture_id).bind(position.x).bind(position.y).bind(position.z)
+            .bind(fixture_id).bind(x).bind(y).bind(z)
             .execute(&mut *tx).await.map_err(ApiError::internal)?;
     }
     tx.commit().await.map_err(ApiError::internal)?;
