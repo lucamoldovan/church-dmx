@@ -1302,6 +1302,7 @@ async fn set_sequence_level(
     Path(id): Path<String>,
     Json(input): Json<PlaybackLevelInput>,
 ) -> Result<StatusCode, ApiError> {
+    let _sequence_guard = state.sequence_ops.lock().await;
     if !input.level.is_finite() || !(0.0..=1.0).contains(&input.level) {
         return Err(ApiError::bad_request("Playback level must be between 0 and 1"));
     }
@@ -1324,6 +1325,7 @@ async fn set_sequence_flash(
     Path(id): Path<String>,
     Json(input): Json<BlackoutInput>,
 ) -> Result<StatusCode, ApiError> {
+    let _sequence_guard = state.sequence_ops.lock().await;
     let owner_id = format!("playback:flash:{}", id);
     if !input.enabled {
         state.engine.write().await.layers.remove_owner(&owner_id);
