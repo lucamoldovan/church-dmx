@@ -279,6 +279,9 @@ function App() {
             <button className={status?.blackout ? "blackout-card engaged" : "blackout-card"} disabled={!status || busy} onClick={() => void run(() => api.blackout(!status?.blackout))}>
               <Power size={22}/><span>{status?.blackout ? "BLACKOUT ACTIVE" : "BLACKOUT"}</span><small>{status?.blackout ? "Click to restore dimmer output" : "Set patched dimmer channels to zero"}</small>
             </button>
+            <button className="secondary-button" disabled={!status || busy} onClick={() => void run(() => api.clearProgrammer())}>
+              <X size={15}/> Clear programmer
+            </button>
           </section>
 
           <section className="panel" id="fixture-panel">
