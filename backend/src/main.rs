@@ -67,9 +67,9 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let database_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
-        let current_exists = Path::new("data/kavora.sqlite").exists();
-        let legacy_exists = Path::new("data/church-dmx.sqlite").exists();
-        default_database_url(current_exists, legacy_exists).to_owned()
+        let current_size = std::fs::metadata("data/kavora.sqlite").ok().map(|metadata| metadata.len());
+        let legacy_size = std::fs::metadata("data/church-dmx.sqlite").ok().map(|metadata| metadata.len());
+        default_database_url(current_size, legacy_size).to_owned()
     });
     std::fs::create_dir_all("data")?;
     let pool = store::connect(&database_url).await?;
@@ -716,9 +716,9 @@ mod tracked_sequence_tests {
 
     #[test]
     fn database_rebrand_keeps_existing_legacy_database_when_new_file_is_absent() {
-        assert!(default_database_url(false, true).contains("church-dmx.sqlite"));
-        assert!(default_database_url(true, true).contains("kavora.sqlite"));
-        assert!(default_database_url(false, false).contains("kavora.sqlite"));
+        assert!(default_database_url(None, Some(8192)).contains("church-dmx.sqlite"));
+        assert!(default_database_url(Some(16384), Some(8192)).contains("kavora.sqlite"));
+        assert!(default_database_url(None, None).contains("kavora.sqlite"));
     }
 
     #[test]
@@ -782,13 +782,13 @@ async fn list_universes(State(state): State<AppState>) -> Json<Vec<UniverseSnaps
     Json(engine.output.latest_frames().to_vec())
 }
 
-fn default_database_url(current_exists: bool, legacy_exists: bool) -> &'static str {
-    if current_exists || !legacy_exists {
-        "sqlite://data/kavora.sqlite?mode=rwc"
-    } else {
-        // Preserve the prototype database after the product rebrand. Migrations
-        // upgrade it in place; never silently start an empty replacement DB.
+fn default_database_url(current_size: Option<u64>, legacy_size: Option<u64>) -> &'static str {
+    if legacy_size.unwrap_or(0) > current_size.unwrap_or(0) {
+        // Preserve the larger prototype database after the product rebrand.
+        // Migrations upgrade it in place; never silently start an empty replacement DB.
         "sqlite://data/church-dmx.sqlite?mode=rwc"
+    } else {
+        "sqlite://data/kavora.sqlite?mode=rwc"
     }
 }
 
