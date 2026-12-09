@@ -539,10 +539,14 @@ async fn create_fixture(State(state): State<AppState>, Json(input): Json<Fixture
 }
 
 async fn update_fixture(State(state): State<AppState>, Path(id): Path<String>, Json(input): Json<FixtureInput>) -> Result<Json<Fixture>, ApiError> {
+    let _sequence_guard = state.sequence_ops.lock().await;
     let mut fixture = input.into_fixture(id.clone())?;
     {
         let mut engine = state.engine.write().await;
         engine.fade_generation = engine.fade_generation.wrapping_add(1);
+        if !engine.sequence_positions.is_empty() {
+            return Err(ApiError::bad_request("Stop active sequences before changing fixture patch data"));
+        }
         let existing = engine.fixtures.get(&id).cloned().ok_or_else(|| ApiError::not_found("Fixture not found"))?;
         // The editor only changes patch metadata. Never copy temporary live
         // programmer/playback values back into the saved fixture definition.
@@ -563,10 +567,14 @@ async fn update_fixture(State(state): State<AppState>, Path(id): Path<String>, J
 }
 
 async fn delete_fixture(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
+    let _sequence_guard = state.sequence_ops.lock().await;
     {
         let mut engine = state.engine.write().await;
         engine.fade_generation = engine.fade_generation.wrapping_add(1);
         if !engine.fixtures.contains_key(&id) { return Err(ApiError::not_found("Fixture not found")); }
+        if !engine.sequence_positions.is_empty() {
+            return Err(ApiError::bad_request("Stop active sequences before changing fixture patch data"));
+        }
         store::delete_fixture(&state.pool, &id).await.map_err(ApiError::internal)?;
         engine.layers.remove_fixture(&id);
         engine.fixtures.remove(&id);
