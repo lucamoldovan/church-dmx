@@ -1,4 +1,4 @@
-import type { EngineStatus, Fixture, Scene, UniverseSnapshot } from "./types";
+import type { EffectSummary, EngineStatus, Fixture, Scene, UniverseSnapshot } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
@@ -25,6 +25,13 @@ export const api = {
   deleteFixture: (id: string) =>
     request<void>(`/api/fixtures/${encodeURIComponent(id)}`, { method: "DELETE" }),
   clearProgrammer: () => request<EngineStatus>("/api/programmer/clear", { method: "POST" }),
+  effects: () => request<EffectSummary[]>("/api/effects"),
+  startEffect: (input: {
+    fixture_ids: string[];
+    attribute: string;
+    parameters: { waveform: string; speed_hz: number; size: number; center: number; phase_offset: number; phase_spread: number; duty_cycle: number; seed: number };
+  }) => request<EffectSummary>("/api/effects", { method: "POST", body: JSON.stringify(input) }),
+  stopEffect: (id: string) => request<void>(`/api/effects/${encodeURIComponent(id)}`, { method: "DELETE" }),
   setChannel: (id: string, index: number, value: number) =>
     request<Fixture>(`/api/fixtures/${encodeURIComponent(id)}/channels/${index}`, {
       method: "PUT", body: JSON.stringify({ value })
