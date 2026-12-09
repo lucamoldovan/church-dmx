@@ -299,6 +299,7 @@ async fn start_effect(
 
     let id = Uuid::new_v4().to_string();
     engine.activation_order = engine.activation_order.wrapping_add(1);
+    let activation_order = engine.activation_order;
     let summary = EffectSummary {
         id: id.clone(),
         attribute: attribute.clone(),
@@ -313,7 +314,7 @@ async fn start_effect(
         attribute,
         parameters: input.parameters,
         started_at: tokio::time::Instant::now(),
-        activation_order: engine.activation_order,
+        activation_order,
     });
     drop(engine);
     publish(&state, "effects.updated").await;
