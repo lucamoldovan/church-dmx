@@ -684,6 +684,60 @@ mod tracked_sequence_tests {
         }
     }
 
+    fn valid_show() -> ShowFile {
+        let now = "2026-12-09T20:00:00Z".to_string();
+        ShowFile {
+            format: "kavora-show".into(), version: 1, exported_at: now.clone(),
+            fixtures: vec![fixture()],
+            scenes: vec![SceneRecord {
+                id: "scene".into(), name: "Open".into(), created_at: now.clone(),
+                values: HashMap::from([("front".into(), vec![100, 20])]),
+            }],
+            groups: vec![FixtureGroup {
+                id: "group".into(), name: "Front".into(), fixture_ids: vec!["front".into()],
+                created_at: now.clone(), updated_at: now.clone(),
+            }],
+            sequences: vec![ShowSequenceFile {
+                sequence: CueSequence {
+                    id: "sequence".into(), name: "Service".into(),
+                    created_at: now.clone(), updated_at: now.clone(),
+                },
+                cues: vec![CueRecord {
+                    id: "cue".into(), sequence_id: "sequence".into(), cue_number: 1,
+                    name: "Welcome".into(), fade_seconds: 2.0, created_at: now,
+                    values: HashMap::from([("front".into(), vec![Some(100), Some(20)])]),
+                }],
+            }],
+        }
+    }
+
+    #[test]
+    fn show_file_validation_accepts_a_consistent_show() {
+        assert!(validate_show_file(&valid_show()).is_ok());
+    }
+
+    #[test]
+    fn show_file_validation_rejects_missing_fixture_references_and_bad_cue_times() {
+        let mut show = valid_show();
+        show.groups[0].fixture_ids = vec!["missing".into()];
+        assert!(validate_show_file(&show).is_err());
+
+        let mut show = valid_show();
+        show.sequences[0].cues[0].fade_seconds = f32::NAN;
+        assert!(validate_show_file(&show).is_err());
+    }
+
+    #[test]
+    fn show_file_validation_rejects_overlapping_patch_addresses() {
+        let mut show = valid_show();
+        let mut second = fixture();
+        second.id = "side".into();
+        second.name = "Side wash".into();
+        second.address = 2;
+        show.fixtures.push(second);
+        assert!(validate_show_file(&show).is_err());
+    }
+
     #[test]
     fn sparse_cues_track_unchanged_attributes_and_apply_only_recorded_changes() {
         let fixtures = HashMap::from([("front".into(), fixture())]);
