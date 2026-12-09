@@ -248,6 +248,12 @@ pub async fn delete_fixture(pool: &SqlitePool, id: &str) -> anyhow::Result<()> {
             }
         }
     }
+    let grid_table: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='fixture_grid_positions'")
+        .fetch_one(&mut *tx).await?;
+    if grid_table > 0 {
+        sqlx::query("DELETE FROM fixture_grid_positions WHERE fixture_id=?")
+            .bind(id).execute(&mut *tx).await?;
+    }
     sqlx::query("DELETE FROM fixtures WHERE id=?").bind(id).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
