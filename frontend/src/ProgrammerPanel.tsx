@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import type { Fixture } from "./types";
 
-type Props = { fixtures: Fixture[]; selectedIds: string[]; onApplied: () => void };
+type Props = { fixtures: Fixture[]; selectedIds: string[] };
 const labels: Record<string, string> = {
   dimmer: "DIMMER", intensity: "INTENSITY", red: "RED", green: "GREEN", blue: "BLUE",
   white: "WHITE", amber: "AMBER", uv: "UV", cyan: "CYAN", magenta: "MAGENTA",
@@ -11,7 +11,7 @@ const labels: Record<string, string> = {
   zoom: "ZOOM", iris: "IRIS", gobo: "GOBO", prism: "PRISM", color_wheel: "COLOR WHEEL"
 };
 
-export function ProgrammerPanel({ fixtures, selectedIds, onApplied }: Props) {
+export function ProgrammerPanel({ fixtures, selectedIds }: Props) {
   const [values, setValues] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
