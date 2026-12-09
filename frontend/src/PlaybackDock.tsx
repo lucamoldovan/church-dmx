@@ -121,8 +121,8 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
     return () => { cancelled = true; };
   }, [assignedSequences.join("|")]);
 
-  // Re-apply browser-saved fader positions when a sequence is assigned or the
-  // server reconnects. Server playback state is intentionally in-memory.
+  // Re-apply browser-saved fader positions when the dock mounts or a sequence
+  // is assigned. Server playback state is intentionally in-memory.
   useEffect(() => {
     let cancelled = false;
     for (const id of assignedSequences) {
