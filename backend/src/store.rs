@@ -653,6 +653,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn fixture_profile_edits_remap_scene_and_sparse_cue_channels_by_attribute() {
+        let pool = test_pool().await;
+        initialize(&pool).await.unwrap();
+        let now = "2026-12-09T10:00:00Z".to_string();
+        let old = Fixture {
+            id: "wash".into(), name: "Wash".into(), universe: 1, address: 1,
+            channels: vec![
+                crate::model::FixtureChannel { name: "Dimmer".into(), attribute: "dimmer".into(), value: 0 },
+                crate::model::FixtureChannel { name: "Red".into(), attribute: "red".into(), value: 0 },
+            ],
+        };
+        insert_fixture(&pool, &old).await.unwrap();
+        insert_scene(&pool, &SceneRecord {
+            id: "scene-remap".into(), name: "Remap".into(), created_at: now.clone(),
+            values: std::collections::HashMap::from([("wash".into(), vec![180, 45])]),
+        }).await.unwrap();
+        insert_sequence(&pool, &CueSequence {
+            id: "sequence-remap".into(), name: "Remap".into(),
+            created_at: now.clone(), updated_at: now.clone(),
+        }).await.unwrap();
+        insert_cue(&pool, &CueRecord {
+            id: "cue-remap".into(), sequence_id: "sequence-remap".into(), cue_number: 1,
+            name: "Remap".into(), fade_seconds: 1.0, delay_seconds: 0.0, created_at: now,
+            values: std::collections::HashMap::from([("wash".into(), vec![Some(180), None])]),
+        }).await.unwrap();
+
+        let updated = Fixture {
+            id: "wash".into(), name: "Wash".into(), universe: 1, address: 1,
+            channels: vec![
+                crate::model::FixtureChannel { name: "Red".into(), attribute: "red".into(), value: 0 },
+                crate::model::FixtureChannel { name: "Dimmer".into(), attribute: "dimmer".into(), value: 0 },
+                crate::model::FixtureChannel { name: "Blue".into(), attribute: "blue".into(), value: 0 },
+            ],
+        };
+        update_fixture(&pool, &updated, &old).await.unwrap();
+        let scene = load_scenes(&pool).await.unwrap();
+        assert_eq!(scene[0].values["wash"], vec![45, 180, 0]);
+        let cues = load_cues(&pool, "sequence-remap").await.unwrap();
+        assert_eq!(cues[0].values["wash"], vec![None, Some(180), None]);
+    }
+
+    #[tokio::test]
     async fn show_replacement_is_transactional_and_restores_all_show_data() {
         let pool = test_pool().await;
         initialize(&pool).await.unwrap();
