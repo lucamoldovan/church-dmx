@@ -1,4 +1,4 @@
-import type { EngineStatus, Fixture, Scene, UniverseSnapshot } from "./types";
+import type { CueSequenceDocument, CueSequenceSummary, DashboardSnapshot, EffectSummary, EngineStatus, Fixture, FixtureGroup, Scene, SequencePlaybackState, ShowFile, UniverseSnapshot } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
@@ -14,7 +14,30 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   status: () => request<EngineStatus>("/api/health"),
+  snapshot: () => request<DashboardSnapshot>("/api/snapshot"),
   fixtures: () => request<Fixture[]>("/api/fixtures"),
+  importPatch: (fixtures: Omit<Fixture, "id">[]) =>
+    request<Fixture[]>("/api/fixtures/import", { method: "POST", body: JSON.stringify({ fixtures }) }),
+  exportShow: () => request<ShowFile>("/api/show/export"),
+  importShow: (show: ShowFile) =>
+    request<EngineStatus>("/api/show/import", { method: "POST", body: JSON.stringify(show) }),
+  sequences: () => request<CueSequenceSummary[]>("/api/sequences"),
+  createSequence: (name: string) =>
+    request<CueSequenceSummary>("/api/sequences", { method: "POST", body: JSON.stringify({ name }) }),
+  sequence: (id: string) => request<CueSequenceDocument>(`/api/sequences/${encodeURIComponent(id)}`),
+  recordCue: (id: string, name: string, fade_seconds: number) =>
+    request<unknown>(`/api/sequences/${encodeURIComponent(id)}/cues`, { method: "POST", body: JSON.stringify({ name, fade_seconds }) }),
+  sequenceTransport: (id: string, action: "go" | "back" | "pause" | "resume" | "stop") =>
+    request<SequencePlaybackState>(`/api/sequences/${encodeURIComponent(id)}/transport`, { method: "POST", body: JSON.stringify({ action }) }),
+  deleteSequence: (id: string) =>
+    request<void>(`/api/sequences/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  groups: () => request<FixtureGroup[]>("/api/groups"),
+  createGroup: (name: string, fixture_ids: string[]) =>
+    request<FixtureGroup>("/api/groups", { method: "POST", body: JSON.stringify({ name, fixture_ids }) }),
+  updateGroup: (id: string, name: string, fixture_ids: string[]) =>
+    request<FixtureGroup>(`/api/groups/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ name, fixture_ids }) }),
+  deleteGroup: (id: string) =>
+    request<void>(`/api/groups/${encodeURIComponent(id)}`, { method: "DELETE" }),
   universes: () => request<UniverseSnapshot[]>("/api/universes"),
   createFixture: (input: Omit<Fixture, "id">) =>
     request<Fixture>("/api/fixtures", { method: "POST", body: JSON.stringify(input) }),
@@ -22,6 +45,14 @@ export const api = {
     request<Fixture>(`/api/fixtures/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(input) }),
   deleteFixture: (id: string) =>
     request<void>(`/api/fixtures/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  clearProgrammer: () => request<EngineStatus>("/api/programmer/clear", { method: "POST" }),
+  effects: () => request<EffectSummary[]>("/api/effects"),
+  startEffect: (input: {
+    fixture_ids: string[];
+    attribute: string;
+    parameters: { waveform: string; speed_hz: number; size: number; center: number; phase_offset: number; phase_spread: number; duty_cycle: number; seed: number };
+  }) => request<EffectSummary>("/api/effects", { method: "POST", body: JSON.stringify(input) }),
+  stopEffect: (id: string) => request<void>(`/api/effects/${encodeURIComponent(id)}`, { method: "DELETE" }),
   setChannel: (id: string, index: number, value: number) =>
     request<Fixture>(`/api/fixtures/${encodeURIComponent(id)}/channels/${index}`, {
       method: "PUT", body: JSON.stringify({ value })

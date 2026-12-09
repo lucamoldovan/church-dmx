@@ -1,20 +1,27 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Activity, AlertTriangle, AudioLines, CircleHelp, Download, Lightbulb, Plus,
-  Power, Radio, RefreshCw, Save, SlidersHorizontal, Trash2, Upload, Zap, X
+  Activity, AlertTriangle, Aperture, CircleHelp, Download, Lightbulb, Plus,
+  Power, Radio, RefreshCw, Save, SlidersHorizontal, Trash2, Upload, Users, Zap, X
 } from "lucide-react";
 import { api } from "./api";
-import type { EngineStatus, Fixture, FixtureChannel, Scene, UniverseSnapshot } from "./types";
+import type { CueSequenceDocument, CueSequenceSummary, EffectSummary, EffectWaveform, EngineStatus, Fixture, FixtureChannel, FixtureGroup, Scene, SequencePlaybackState, ShowFile, UniverseSnapshot } from "./types";
 
 type ChannelAttribute = FixtureChannel["attribute"];
 type FixtureDraft = Omit<Fixture, "id"> & { id?: string };
 
 const attributes: { value: ChannelAttribute; label: string }[] = [
-  { value: "dimmer", label: "Dimmer / Intensity" },
-  { value: "red", label: "Red" }, { value: "green", label: "Green" },
-  { value: "blue", label: "Blue" }, { value: "white", label: "White" },
-  { value: "pan", label: "Pan" }, { value: "tilt", label: "Tilt" },
-  { value: "shutter", label: "Shutter / Strobe" }, { value: "other", label: "Other / Discrete" }
+  { value: "dimmer", label: "Dimmer" }, { value: "intensity", label: "Intensity" },
+  { value: "red", label: "Red" }, { value: "green", label: "Green" }, { value: "blue", label: "Blue" },
+  { value: "white", label: "White" }, { value: "amber", label: "Amber" }, { value: "uv", label: "UV" },
+  { value: "cyan", label: "Cyan" }, { value: "magenta", label: "Magenta" }, { value: "lime", label: "Lime" },
+  { value: "warm_white", label: "Warm white" }, { value: "cold_white", label: "Cold white" },
+  { value: "pan", label: "Pan (coarse)" }, { value: "pan_fine", label: "Pan (fine)" },
+  { value: "tilt", label: "Tilt (coarse)" }, { value: "tilt_fine", label: "Tilt (fine)" },
+  { value: "shutter", label: "Shutter / Strobe" }, { value: "gobo", label: "Gobo" },
+  { value: "prism", label: "Prism" }, { value: "focus", label: "Focus" },
+  { value: "zoom", label: "Zoom" }, { value: "iris", label: "Iris" },
+  { value: "color_wheel", label: "Color wheel" }, { value: "control", label: "Control" },
+  { value: "other", label: "Other / Discrete" }
 ];
 
 const profiles: { name: string; channels: FixtureChannel[] }[] = [
@@ -70,20 +77,40 @@ function App() {
   const [editor, setEditor] = useState<FixtureDraft | null>(null);
   const [profileName, setProfileName] = useState(profiles[0].name);
   const [activeTab, setActiveTab] = useState<"fixtures" | "universes">("fixtures");
+  const [activeWorkspace, setActiveWorkspace] = useState<"sunday" | "builder">("sunday");
+  const [focusSection, setFocusSection] = useState<string | null>(null);
+  const [effects, setEffects] = useState<EffectSummary[]>([]);
+  const [effectWaveform, setEffectWaveform] = useState<EffectWaveform>("sine");
+  const [effectAttribute, setEffectAttribute] = useState<ChannelAttribute>("dimmer");
+  const [effectSpeed, setEffectSpeed] = useState(0.5);
+  const [effectSize, setEffectSize] = useState(0.5);
+  const [groups, setGroups] = useState<FixtureGroup[]>([]);
+  const [groupName, setGroupName] = useState("");
+  const [groupFixtureIds, setGroupFixtureIds] = useState<string[]>([]);
+  const [effectGroupId, setEffectGroupId] = useState("all");
+  const [sequences, setSequences] = useState<CueSequenceSummary[]>([]);
+  const [sequenceName, setSequenceName] = useState("");
+  const [selectedSequenceId, setSelectedSequenceId] = useState("");
+  const [sequenceDocument, setSequenceDocument] = useState<CueSequenceDocument | null>(null);
+  const [sequencePlayback, setSequencePlayback] = useState<SequencePlaybackState | null>(null);
+  const [cueName, setCueName] = useState("");
+
 
   const selected = useMemo(() => fixtures.find(f => f.id === selectedId) ?? fixtures[0], [fixtures, selectedId]);
 
   const refresh = useCallback(async () => {
     try {
-      const [nextStatus, nextFixtures, nextScenes, nextUniverses] = await Promise.all([
-        api.status(), api.fixtures(), api.scenes(), api.universes()
-      ]);
-      setStatus(nextStatus);
-      setFixtures(nextFixtures);
-      setScenes(nextScenes);
-      setUniverses(nextUniverses);
-      setMaster(Math.round(nextStatus.master * 100));
-      setSelectedId(current => nextFixtures.some(f => f.id === current) ? current : (nextFixtures[0]?.id ?? ""));
+      const snapshot = await api.snapshot();
+      setStatus(snapshot.status);
+      setFixtures(snapshot.fixtures);
+      setScenes(snapshot.scenes);
+      setUniverses(snapshot.universes);
+      setEffects(snapshot.effects);
+      setGroups(snapshot.groups);
+      setSequences(snapshot.sequences);
+      setSelectedSequenceId(current => snapshot.sequences.some(sequence => sequence.id === current) ? current : (snapshot.sequences[0]?.id ?? ""));
+      setMaster(Math.round(snapshot.status.master * 100));
+      setSelectedId(current => snapshot.fixtures.some(f => f.id === current) ? current : (snapshot.fixtures[0]?.id ?? ""));
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not reach the lighting engine.");
@@ -145,6 +172,29 @@ function App() {
     };
   }, [refresh]);
 
+  useEffect(() => {
+    if (activeWorkspace !== "builder" || !focusSection) return;
+    window.requestAnimationFrame(() => document.getElementById(focusSection)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    setFocusSection(null);
+  }, [activeWorkspace, focusSection]);
+
+  useEffect(() => {
+    if (!selectedSequenceId) {
+      setSequenceDocument(null);
+      setSequencePlayback(null);
+      return;
+    }
+    let cancelled = false;
+    api.sequence(selectedSequenceId).then(document => {
+      if (cancelled) return;
+      setSequenceDocument(document);
+      setSequencePlayback(document.playback);
+    }).catch(error => {
+      if (!cancelled) setError(error instanceof Error ? error.message : "Could not load cue sequence.");
+    });
+    return () => { cancelled = true; };
+  }, [selectedSequenceId]);
+
   async function run(action: () => Promise<unknown>) {
     setBusy(true); setError("");
     try { await action(); await refresh(); }
@@ -200,6 +250,113 @@ function App() {
     await run(async () => { await api.recordScene(sceneName.trim()); setSceneName(""); });
   }
 
+  async function exportShowFile() {
+    try {
+      const show = await api.exportShow();
+      const blob = new Blob([JSON.stringify(show, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `kavora-show-${new Date().toISOString().slice(0, 10)}.json`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not export the show file.");
+    }
+  }
+
+  async function importShowFile(file?: File) {
+    if (!file) return;
+    try {
+      const show = JSON.parse(await file.text()) as ShowFile;
+      if (show.format !== "kavora-show" || show.version !== 1 || !Array.isArray(show.fixtures)
+        || !Array.isArray(show.scenes) || !Array.isArray(show.groups) || !Array.isArray(show.sequences)) {
+        throw new Error("This is not a supported KAVORA show file.");
+      }
+      const confirmed = window.confirm("Import this show and replace the current patch, scenes, groups and cue sequences? Export a backup first if you need to keep the current show.");
+      if (!confirmed) return;
+      await run(() => api.importShow(show));
+      const refreshed = await api.snapshot();
+      const nextSequenceId = refreshed.sequences[0]?.id ?? "";
+      setSelectedSequenceId(nextSequenceId);
+      if (nextSequenceId) {
+        const document = await api.sequence(nextSequenceId);
+        setSequenceDocument(document);
+        setSequencePlayback(document.playback);
+      } else {
+        setSequenceDocument(null);
+        setSequencePlayback(null);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not import the show file.");
+    }
+  }
+
+  async function createSequence() {
+    if (!sequenceName.trim()) return;
+    await run(async () => {
+      const sequence = await api.createSequence(sequenceName.trim());
+      setSequenceName("");
+      setSelectedSequenceId(sequence.id);
+    });
+  }
+
+  async function recordCue() {
+    if (!selectedSequenceId || !cueName.trim()) return;
+    await run(async () => {
+      await api.recordCue(selectedSequenceId, cueName.trim(), fade);
+      setCueName("");
+      const document = await api.sequence(selectedSequenceId);
+      setSequenceDocument(document);
+      setSequencePlayback(document.playback);
+    });
+  }
+
+  async function transportSequence(action: "go" | "back" | "pause" | "resume" | "stop") {
+    if (!selectedSequenceId) return;
+    await run(async () => {
+      const playback = await api.sequenceTransport(selectedSequenceId, action);
+      setSequencePlayback(playback);
+      const document = await api.sequence(selectedSequenceId);
+      setSequenceDocument(document);
+      setSequencePlayback(document.playback ?? playback);
+    });
+  }
+
+  async function createGroup() {
+    if (!groupName.trim() || groupFixtureIds.length === 0) return;
+    await run(async () => {
+      await api.createGroup(groupName.trim(), groupFixtureIds);
+      setGroupName("");
+      setGroupFixtureIds([]);
+    });
+  }
+
+  async function startEffect() {
+    const selectedGroup = groups.find(group => group.id === effectGroupId);
+    const candidateIds = selectedGroup ? selectedGroup.fixture_ids : fixtures.map(fixture => fixture.id);
+    const targets = candidateIds.filter(id => fixtures.some(fixture => fixture.id === id && fixture.channels.some(channel => channel.attribute === effectAttribute)));
+    if (!targets.length) {
+      setError(`No patched fixtures expose the ${effectAttribute} attribute.`);
+      return;
+    }
+    await run(() => api.startEffect({
+      fixture_ids: targets,
+      attribute: effectAttribute,
+      parameters: {
+        waveform: effectWaveform,
+        speed_hz: effectSpeed,
+        size: effectSize,
+        center: 0.5,
+        phase_offset: 0,
+        phase_spread: 0.5,
+        duty_cycle: 0.5,
+        seed: Math.floor(Date.now())
+      }
+    }));
+  }
+
   async function changeMaster(value: number) {
     setMaster(value);
     try { const next = await api.setMaster(value / 100); setStatus(next); }
@@ -207,11 +364,11 @@ function App() {
   }
 
   function exportPatch() {
-    const payload = { format: "church-dmx-patch", version: 1, exported_at: new Date().toISOString(), fixtures };
+    const payload = { format: "kavora-patch", version: 1, exported_at: new Date().toISOString(), fixtures };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
-    anchor.href = url; anchor.download = "church-dmx-patch.json"; anchor.click();
+    anchor.href = url; anchor.download = "kavora-patch.json"; anchor.click();
     URL.revokeObjectURL(url);
   }
 
@@ -219,16 +376,20 @@ function App() {
     if (!file) return;
     try {
       const parsed = JSON.parse(await file.text()) as { format?: string; version?: number; fixtures?: Fixture[] };
-      if (parsed.format !== "church-dmx-patch" || parsed.version !== 1 || !Array.isArray(parsed.fixtures)) {
-        throw new Error("This is not a supported Church DMX patch file.");
+      if (parsed.format !== "kavora-patch" || parsed.version !== 1 || !Array.isArray(parsed.fixtures)) {
+        throw new Error("This is not a supported KAVORA patch file.");
       }
       await run(async () => {
-        for (const fixture of parsed.fixtures!) {
-          await api.createFixture({
-            name: fixture.name, universe: fixture.universe, address: fixture.address,
-            channels: fixture.channels.map(c => ({ name: c.name, attribute: c.attribute, value: c.value }))
-          });
-        }
+        // The backend validates the complete patch and commits it in one transaction.
+        // A conflict cannot leave half of an imported show in the live patch.
+        await api.importPatch(parsed.fixtures!.map(fixture => ({
+          name: fixture.name,
+          universe: fixture.universe,
+          address: fixture.address,
+          channels: fixture.channels.map(c => ({
+            name: c.name, attribute: c.attribute, value: c.value
+          }))
+        })));
       });
     } catch (e) { setError(e instanceof Error ? e.message : "Could not import patch."); }
   }
@@ -236,18 +397,21 @@ function App() {
   return (
     <main className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><AudioLines size={21}/></div><div><strong>CHURCH DMX</strong><span>LIGHTING CONTROL</span></div></div>
-        <div className="side-label">CONTROL</div>
-        <button className="nav-item active"><SlidersHorizontal size={17}/> Live control</button>
-        <button className="nav-item" onClick={() => document.getElementById("fixture-panel")?.scrollIntoView({ behavior: "smooth" })}><Lightbulb size={17}/> Fixtures & patch</button>
-        <button className="nav-item" onClick={() => document.getElementById("scenes-panel")?.scrollIntoView({ behavior: "smooth" })}><Zap size={17}/> Scenes</button>
-        <button className="nav-item" onClick={() => setActiveTab("universes")}><Radio size={17}/> DMX monitor</button>
+        <div className="brand"><div className="brand-mark"><Aperture size={21}/></div><div><strong>KAVORA</strong><span>LIGHTING CONTROL</span></div></div>
+        <div className="side-label">WORKSPACES</div>
+        <button className={activeWorkspace === "sunday" ? "nav-item active" : "nav-item"} onClick={() => setActiveWorkspace("sunday")}><Zap size={17}/> Sunday Mode</button>
+        <button className={activeWorkspace === "builder" ? "nav-item active" : "nav-item"} onClick={() => setActiveWorkspace("builder")}><SlidersHorizontal size={17}/> Show Builder</button>
+        <div className="side-label" style={{ marginTop: 22 }}>BUILDER TOOLS</div>
+        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setActiveTab("fixtures"); setFocusSection("fixture-panel"); }}><Lightbulb size={17}/> Fixtures & patch</button>
+        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setFocusSection("groups-panel"); }}><Users size={17}/> Fixture groups</button>
+        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setFocusSection("sequences-panel"); }}><Zap size={17}/> Scenes & cues</button>
+        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setActiveTab("universes"); setFocusSection("fixture-panel"); }}><Radio size={17}/> DMX monitor</button>
         <div className="sidebar-bottom"><div className="transport-chip"><span className="live-dot"/><span>SIMULATOR OUTPUT</span></div><p>Physical output is disabled until your USB interface is identified and tested.</p></div>
       </aside>
 
       <section className="workspace">
         <header className="topbar">
-          <div><div className="eyebrow">LIGHTING DESK / OVERVIEW</div><h1>Live control</h1></div>
+          <div><div className="eyebrow">LIGHTING DESK / {activeWorkspace === "sunday" ? "VOLUNTEER" : "PROGRAMMER"}</div><h1>{activeWorkspace === "sunday" ? "Sunday Mode" : "Show Builder"}</h1></div>
           <div className="top-actions">
             <div className={status ? "connection online" : "connection offline"}><span className="live-dot"/>{status ? "Engine online" : "Engine offline"}</div>
             <button className="icon-button" title="Refresh status" onClick={() => void refresh()}><RefreshCw size={17}/></button>
@@ -256,7 +420,57 @@ function App() {
         {error && <div className="error-banner"><AlertTriangle size={17}/><span>{error}</span><button onClick={() => setError("")}>Dismiss</button></div>}
 
         <div className="content">
-          <section className="hero-panel">
+          {activeWorkspace === "sunday" ? (
+            <div className="sunday-workspace">
+              <section className="hero-panel">
+                <div className="hero-copy"><div className="eyebrow">SUNDAY SERVICE</div><h2>{status ? "Ready for the service." : "Lighting engine offline"}</h2><p>Choose a prepared look. The Show Builder is there when you need to create or change one.</p></div>
+                <div className="hero-icon"><Zap size={34}/><span className="pulse-ring"/></div>
+                <div className="hero-stats">
+                  <div><span>PREPARED LOOKS</span><strong>{scenes.length}</strong></div>
+                  <div><span>PATCHED FIXTURES</span><strong>{status?.fixture_count ?? "—"}</strong></div>
+                  <div><span>OUTPUT</span><strong className="small-stat">{status?.transport ?? "Offline"}</strong></div>
+                </div>
+              </section>
+
+              <section className="master-row">
+                <div className="master-card">
+                  <div className="section-heading"><div><span className="eyebrow">SERVICE LEVEL</span><h3>Grand master</h3></div><strong className="value-readout">{master}%</strong></div>
+                  <input aria-label="Grand master" type="range" min="0" max="100" value={master} onChange={e => void changeMaster(Number(e.target.value))}/>
+                  <div className="range-labels"><span>0%</span><span>100%</span></div>
+                </div>
+                <button className={status?.blackout ? "blackout-card engaged" : "blackout-card"} disabled={!status || busy} onClick={() => void run(() => api.blackout(!status?.blackout))}>
+                  <Power size={25}/><span>{status?.blackout ? "BLACKOUT ACTIVE" : "BLACKOUT"}</span><small>{status?.blackout ? "Tap to restore the lighting" : "Emergency software blackout"}</small>
+                </button>
+              </section>
+
+              <section className="panel sunday-looks">
+                <div className="panel-header"><div><span className="eyebrow">READY TO PLAY</span><h3>Service looks</h3></div><div className="fade-control"><label htmlFor="sunday-fade">Fade</label><input id="sunday-fade" type="number" min="0" max="60" step="0.5" value={fade} onChange={e => setFade(Math.max(0, Math.min(60, Number(e.target.value))))}/><span>sec</span></div></div>
+                {scenes.length === 0 ? (
+                  <div className="empty-state"><Lightbulb size={26}/><strong>No service looks published yet</strong><span>Open Show Builder, set your lights and record the first look.</span><button className="primary-button" onClick={() => setActiveWorkspace("builder")}>Open Show Builder</button></div>
+                ) : (
+                  <div className="scene-grid">{scenes.map(scene => <div className="scene-card sunday-scene" key={scene.id}><div className="scene-symbol"><Zap size={20}/></div><div className="scene-info"><strong>{scene.name}</strong><small>Prepared lighting look</small></div><button className="recall-button" disabled={busy || !status} onClick={() => void run(() => api.recallScene(scene.id, fade))}>GO <span>→</span></button></div>)}</div>
+                )}
+              </section>
+              {sequences.length > 0 && <section className="panel sunday-sequence-panel">
+                <div className="panel-header"><div><span className="eyebrow">LIVE SHOW FLOW</span><h3>Cue sequence</h3></div><span className="eyebrow">{sequencePlayback?.paused ? "PAUSED" : sequencePlayback?.current_cue_number ? "RUNNING" : "READY"}</span></div>
+                <div className="sunday-sequence-controls">
+                  <select aria-label="Select service cue sequence" value={selectedSequenceId} onChange={e => setSelectedSequenceId(e.target.value)}>{sequences.map(sequence => <option key={sequence.id} value={sequence.id}>{sequence.name} · {sequence.cue_count} cues</option>)}</select>
+                  <div className="sunday-live-cue"><small>LIVE CUE</small><strong>{sequencePlayback?.current_cue_number ?? "—"}</strong></div>
+                  <div className="sequence-transport">
+                    <button className="secondary-button" disabled={busy || !sequenceDocument?.cues.length} onClick={() => void transportSequence("back")}>◀ Back</button>
+                    <button className="primary-button go-button" disabled={busy || !sequenceDocument?.cues.length} onClick={() => void transportSequence("go")}>GO →</button>
+                    {sequencePlayback?.paused
+                      ? <button className="secondary-button" disabled={busy} onClick={() => void transportSequence("resume")}>Resume</button>
+                      : <button className="secondary-button" disabled={busy || !sequencePlayback?.current_cue_number} onClick={() => void transportSequence("pause")}>Pause</button>}
+                    <button className="secondary-button" disabled={busy || !sequencePlayback?.current_cue_number} onClick={() => void transportSequence("stop")}>Stop</button>
+                  </div>
+                </div>
+              </section>}
+              <footer className="footer-note"><Activity size={15}/><span>Simulator output · Physical DMX is not connected</span><span className="footer-spacer"/><button className="secondary-button" onClick={() => setActiveWorkspace("builder")}>Open advanced Show Builder</button></footer>
+            </div>
+          ) : (
+          <>
+            <section className="hero-panel">
             <div className="hero-copy"><div className="eyebrow">OUTPUT STATUS</div><h2>{status ? "Your lighting engine is ready." : "Waiting for lighting engine"}</h2><p>{status ? "Patch fixtures, control channels, record lighting looks and recall scenes." : "Start the Rust backend to connect this control surface."}</p></div>
             <div className="hero-icon"><Radio size={34}/><span className="pulse-ring"/></div>
             <div className="hero-stats">
@@ -271,10 +485,21 @@ function App() {
               <div className="section-heading"><div><span className="eyebrow">GLOBAL CONTROL</span><h3>Grand master</h3></div><strong className="value-readout">{master}%</strong></div>
               <input aria-label="Grand master" type="range" min="0" max="100" value={master} onChange={e => void changeMaster(Number(e.target.value))}/>
               <div className="range-labels"><span>0%</span><span>100%</span></div>
+              <button className="secondary-button" style={{ marginTop: 10 }} disabled={!status || busy} onClick={() => void run(() => api.clearProgrammer())}>
+                <X size={15}/> Clear programmer
+              </button>
             </div>
             <button className={status?.blackout ? "blackout-card engaged" : "blackout-card"} disabled={!status || busy} onClick={() => void run(() => api.blackout(!status?.blackout))}>
               <Power size={22}/><span>{status?.blackout ? "BLACKOUT ACTIVE" : "BLACKOUT"}</span><small>{status?.blackout ? "Click to restore dimmer output" : "Set patched dimmer channels to zero"}</small>
             </button>
+          </section>
+
+          <section className="panel show-file-panel">
+            <div><span className="eyebrow">SHOW MANAGEMENT</span><h3>Show files & backups</h3><p>Export your complete patch, groups, scenes and tracked cue sequences into one portable file.</p></div>
+            <div className="header-actions">
+              <button className="secondary-button" disabled={busy} onClick={() => void exportShowFile()}><Download size={15}/> Export complete show</button>
+              <label className="secondary-button file-button"><Upload size={15}/> Import show<input type="file" accept="application/json,.json" onChange={e => { void importShowFile(e.target.files?.[0]); e.currentTarget.value = ""; }}/></label>
+            </div>
           </section>
 
           <section className="panel" id="fixture-panel">
@@ -312,12 +537,73 @@ function App() {
             )}
           </section>
 
+          <section className="panel" id="sequences-panel">
+            <div className="panel-header"><div><span className="eyebrow">CUE STACKS</span><h3>Sequences & executors</h3></div><span className="eyebrow">{sequences.length} SEQUENCES</span></div>
+            <div className="record-row">
+              <input value={sequenceName} onChange={e => setSequenceName(e.target.value)} placeholder="New cue sequence name…" maxLength={64}/>
+              <button className="primary-button" disabled={busy || !sequenceName.trim()} onClick={() => void createSequence()}><Plus size={15}/> Create sequence</button>
+            </div>
+            {sequences.length > 0 && <div className="sequence-tabs">{sequences.map(sequence => <button key={sequence.id} className={selectedSequenceId === sequence.id ? "sequence-tab active" : "sequence-tab"} onClick={() => setSelectedSequenceId(sequence.id)}><span>{sequence.name}</span><small>{sequence.cue_count} cues</small></button>)}</div>}
+            {sequenceDocument && <div className="sequence-console">
+              <div className="sequence-console-head">
+                <div><span className="eyebrow">SELECTED SEQUENCE</span><h4>{sequenceDocument.sequence.name}</h4><small>{sequenceDocument.cues.length} cues · tracked playback</small></div>
+                <div className="sequence-position"><span>LIVE CUE</span><strong>{sequencePlayback?.current_cue_number ?? "—"}</strong><small>{sequencePlayback?.paused ? "PAUSED" : sequencePlayback?.current_cue_number ? "PLAYING" : "STOPPED"}</small></div>
+              </div>
+              <div className="sequence-transport">
+                <button className="secondary-button" disabled={busy || !sequenceDocument.cues.length} onClick={() => void transportSequence("back")}>◀ Back</button>
+                <button className="primary-button go-button" disabled={busy || !sequenceDocument.cues.length} onClick={() => void transportSequence("go")}>GO <span>→</span></button>
+                {sequencePlayback?.paused
+                  ? <button className="secondary-button" disabled={busy} onClick={() => void transportSequence("resume")}>Resume</button>
+                  : <button className="secondary-button" disabled={busy || !sequencePlayback?.current_cue_number} onClick={() => void transportSequence("pause")}>Pause</button>}
+                <button className="secondary-button" disabled={busy || !sequencePlayback?.current_cue_number} onClick={() => void transportSequence("stop")}>Stop</button>
+              </div>
+              <div className="record-row cue-record-row">
+                <input value={cueName} onChange={e => setCueName(e.target.value)} placeholder="Cue name (e.g. Worship intro)…" maxLength={64}/>
+                <button className="primary-button" disabled={busy || !cueName.trim() || fixtures.length === 0} onClick={() => void recordCue()}><Save size={15}/> Record cue</button>
+              </div>
+              {sequenceDocument.cues.length === 0 ? <div className="empty-state compact">Set your fixtures to the first look, then record Cue 1. Change only what should be different before recording the next cue — unchanged values track automatically.</div> :
+                <div className="cue-list">{sequenceDocument.cues.map(cue => <div key={cue.id} className={sequencePlayback?.current_cue_number === cue.cue_number ? "cue-row active" : "cue-row"}><strong>{cue.cue_number}</strong><span>{cue.name}</span><small>{cue.fade_seconds.toFixed(1)}s</small>{sequencePlayback?.current_cue_number === cue.cue_number && <em>{sequencePlayback.paused ? "PAUSED" : "LIVE"}</em>}</div>)}</div>}
+              <div className="sequence-footer"><span>GO advances · BACK returns · PAUSE holds · STOP releases this sequence</span><button className="icon-button danger" title="Delete sequence" onClick={() => { if (window.confirm(`Delete sequence ${sequenceDocument.sequence.name} and all its cues?`)) void run(async () => { await api.deleteSequence(selectedSequenceId); setSequenceDocument(null); setSequencePlayback(null); }); }}><Trash2 size={14}/></button></div>
+            </div>}
+            {sequences.length === 0 && <div className="empty-state compact">Create a sequence to build a repeatable service or show rundown.</div>}
+          </section>
+
           <section className="panel" id="scenes-panel">
             <div className="panel-header"><div><span className="eyebrow">RECALLABLE LOOKS</span><h3>Scenes / playback</h3></div><div className="fade-control"><label htmlFor="fade">Fade</label><input id="fade" type="number" min="0" max="60" step="0.5" value={fade} onChange={e => setFade(Math.max(0, Math.min(60, Number(e.target.value))))}/><span>sec</span></div></div>
             <div className="record-row"><input value={sceneName} onChange={e => setSceneName(e.target.value)} placeholder="Name this lighting look…" maxLength={64}/><button className="primary-button" disabled={busy || !sceneName.trim() || fixtures.length === 0} onClick={() => void recordScene()}><Save size={16}/> Record scene</button></div>
             {scenes.length === 0 ? <div className="empty-state compact">No scenes recorded. Set your fixture values and save your first look.</div> : <div className="scene-grid">{scenes.map(scene => <div className="scene-card" key={scene.id}><div className="scene-symbol"><Zap size={18}/></div><div className="scene-info"><strong>{scene.name}</strong><small>{new Date(scene.created_at).toLocaleString()}</small></div><button className="recall-button" disabled={busy} onClick={() => void run(() => api.recallScene(scene.id, fade))}>GO <span>→</span></button><button className="icon-button danger" title="Delete scene" onClick={() => { if (window.confirm(`Delete scene ${scene.name}?`)) void run(() => api.deleteScene(scene.id)); }}><Trash2 size={14}/></button></div>)}</div>}
           </section>
+          <section className="panel" id="groups-panel">
+            <div className="panel-header"><div><span className="eyebrow">FIXTURE SELECTION</span><h3>Groups</h3></div><span className="eyebrow">{groups.length} SAVED</span></div>
+            <div className="record-row"><input value={groupName} onChange={e => setGroupName(e.target.value)} placeholder="New group name…" maxLength={64}/><button className="primary-button" disabled={busy || !groupName.trim() || groupFixtureIds.length === 0} onClick={() => void createGroup()}><Plus size={15}/> Save group</button></div>
+            <div className="group-pick-list">{fixtures.map(fixture => <label key={fixture.id} className="group-pick"><input type="checkbox" checked={groupFixtureIds.includes(fixture.id)} onChange={e => setGroupFixtureIds(current => e.target.checked ? [...current, fixture.id] : current.filter(id => id !== fixture.id))}/><span>{fixture.name}</span><small>U{fixture.universe} · {fixture.channels.length} ch</small></label>)}</div>
+            {groups.length > 0 && <div className="scene-grid">{groups.map(group => <div className="scene-card" key={group.id}><div className="scene-symbol"><Lightbulb size={18}/></div><div className="scene-info"><strong>{group.name}</strong><small>{group.fixture_ids.length} fixtures</small></div><button className="icon-button danger" title="Delete group" onClick={() => { if (window.confirm(`Delete group ${group.name}?`)) void run(() => api.deleteGroup(group.id)); }}><Trash2 size={14}/></button></div>)}</div>}
+          </section>
+
+          <section className="panel" id="effects-panel">
+            <div className="panel-header"><div><span className="eyebrow">LIVE BUSKING</span><h3>Effects rack</h3></div><span className="eyebrow">{effects.length} RUNNING</span></div>
+            <div className="header-actions" style={{ marginBottom: 14 }}>
+              <button className="secondary-button" onClick={() => { setEffectWaveform("sine"); setEffectAttribute("dimmer"); setEffectSpeed(0.25); setEffectSize(0.5); }}>Breathing</button>
+              <button className="secondary-button" onClick={() => { setEffectWaveform("saw"); setEffectAttribute("blue"); setEffectSpeed(0.12); setEffectSize(0.7); }}>Color sweep</button>
+              <button className="secondary-button" onClick={() => { setEffectWaveform("triangle"); setEffectAttribute("dimmer"); setEffectSpeed(0.5); setEffectSize(0.65); }}>Wave chase</button>
+            </div>
+            <div className="field-grid">
+              <label className="field"><span>Target group</span><select value={effectGroupId} onChange={e => setEffectGroupId(e.target.value)}><option value="all">All matching fixtures</option>{groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
+              <label className="field"><span>Waveform</span><select value={effectWaveform} onChange={e => setEffectWaveform(e.target.value as EffectWaveform)}>{(["sine", "triangle", "saw", "square", "step", "random"] as EffectWaveform[]).map(w => <option key={w} value={w}>{w[0].toUpperCase() + w.slice(1)}</option>)}</select></label>
+              <label className="field"><span>Attribute</span><select value={effectAttribute} onChange={e => setEffectAttribute(e.target.value as ChannelAttribute)}>{(["dimmer", "intensity", "red", "green", "blue", "white", "amber", "uv", "cyan", "magenta", "lime", "warm_white", "cold_white", "pan", "tilt"] as ChannelAttribute[]).map(a => <option key={a} value={a}>{a[0].toUpperCase() + a.slice(1)}</option>)}</select></label>
+              <label className="field"><span>Speed (Hz)</span><input type="number" min="0.01" max="20" step="0.05" value={effectSpeed} onChange={e => setEffectSpeed(Math.max(0.01, Math.min(20, Number(e.target.value))))}/></label>
+              <label className="field"><span>Size</span><input type="number" min="0" max="1" step="0.05" value={effectSize} onChange={e => setEffectSize(Math.max(0, Math.min(1, Number(e.target.value))))}/></label>
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
+              <button className="primary-button" disabled={busy || !status || !fixtures.some(f => f.channels.some(ch => ch.attribute === effectAttribute))} onClick={() => void startEffect()}><Zap size={15}/> Start on matching fixtures</button>
+            </div>
+            {effects.length === 0 ? <div className="empty-state compact">No effects running. Start an effect and it will layer over cue playback; the programmer remains the highest-priority override.</div> : (
+              <div className="scene-grid">{effects.map(effect => <div className="scene-card" key={effect.id}><div className="scene-symbol"><Activity size={18}/></div><div className="scene-info"><strong>{effect.waveform} · {effect.attribute}</strong><small>{effect.fixture_count} fixtures · {effect.speed_hz} Hz · size {effect.size}</small></div><button className="recall-button" disabled={busy} onClick={() => void run(() => api.stopEffect(effect.id))}>STOP</button></div>)}</div>
+            )}
+          </section>
           <footer className="footer-note"><Activity size={15}/><span>Local simulator mode · No physical DMX signal is being transmitted</span><span className="footer-spacer"/><CircleHelp size={15}/><span>Patch editor · Universe monitor</span></footer>
+          </>
+          )}
         </div>
       </section>
 
