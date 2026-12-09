@@ -1,6 +1,6 @@
 export type ChannelAttribute =
-  | "dimmer" | "red" | "green" | "blue" | "white"
-  | "pan" | "tilt" | "shutter" | "other";
+  | "dimmer" | "intensity" | "red" | "green" | "blue" | "white" | "amber" | "uv" | "cyan" | "magenta" | "lime" | "warm_white" | "cold_white"
+  | "pan" | "pan_fine" | "tilt" | "tilt_fine" | "shutter" | "gobo" | "prism" | "focus" | "zoom" | "iris" | "color_wheel" | "control" | "other";
 
 export interface FixtureChannel {
   name: string;
