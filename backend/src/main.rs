@@ -559,8 +559,19 @@ async fn update_fixture(State(state): State<AppState>, Path(id): Path<String>, J
         validate_patch(&engine.fixtures, &fixture, Some(&id))?;
         store::update_fixture(&state.pool, &fixture, &existing).await.map_err(ApiError::internal)?;
         engine.layers.remove_fixture(&id);
-        engine.fixtures.insert(id, fixture.clone());
+        engine.fixtures.insert(id.clone(), fixture.clone());
         seed_fixture_layers(&mut engine, &fixture);
+        let empty_effects = engine.effects.iter_mut().filter_map(|(effect_id, effect)| {
+            if !fixture.channels.iter().any(|channel| channel.attribute == effect.attribute) {
+                effect.fixture_ids.retain(|fixture_id| fixture_id != &id);
+            }
+            effect.summary.fixture_count = effect.fixture_ids.len();
+            if effect.fixture_ids.is_empty() { Some(effect_id.clone()) } else { None }
+        }).collect::<Vec<_>>();
+        for effect_id in empty_effects {
+            engine.effects.remove(&effect_id);
+            engine.layers.remove_owner(&format!("effect:{}", effect_id));
+        }
     }
     publish(&state, "fixtures.updated").await;
     Ok(Json(fixture))
@@ -578,6 +589,16 @@ async fn delete_fixture(State(state): State<AppState>, Path(id): Path<String>) -
         store::delete_fixture(&state.pool, &id).await.map_err(ApiError::internal)?;
         engine.layers.remove_fixture(&id);
         engine.fixtures.remove(&id);
+        for targets in engine.sequence_targets.values_mut() { targets.remove(&id); }
+        let empty_effects = engine.effects.iter_mut().filter_map(|(effect_id, effect)| {
+            effect.fixture_ids.retain(|fixture_id| fixture_id != &id);
+            effect.summary.fixture_count = effect.fixture_ids.len();
+            if effect.fixture_ids.is_empty() { Some(effect_id.clone()) } else { None }
+        }).collect::<Vec<_>>();
+        for effect_id in empty_effects {
+            engine.effects.remove(&effect_id);
+            engine.layers.remove_owner(&format!("effect:{}", effect_id));
+        }
     }
     publish(&state, "fixtures.updated").await;
     Ok(StatusCode::NO_CONTENT)
