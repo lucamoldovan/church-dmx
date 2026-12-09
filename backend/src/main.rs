@@ -621,6 +621,19 @@ fn validate_preset(input: PresetInput, id: String, created_at: String, updated_a
     Ok(PresetRecord { id, name: name.to_owned(), family: input.family, created_at, updated_at, values: input.values })
 }
 
+fn validate_preset_patch(preset: &PresetRecord, fixtures: &HashMap<String, Fixture>) -> Result<(), ApiError> {
+    for (fixture_id, attributes) in &preset.values {
+        let fixture = fixtures.get(fixture_id)
+            .ok_or_else(|| ApiError::bad_request(format!("Preset references fixture {} which is not patched", fixture_id)))?;
+        for attribute in attributes.keys() {
+            if !fixture.channels.iter().any(|channel| channel.attribute == *attribute) {
+                return Err(ApiError::bad_request(format!("Preset attribute {} is not available on fixture {}", attribute, fixture.name)));
+            }
+        }
+    }
+    Ok(())
+}
+
 async fn list_presets(State(state): State<AppState>) -> Result<Json<Vec<PresetRecord>>, ApiError> {
     Ok(Json(store::load_presets(&state.pool).await.map_err(ApiError::internal)?))
 }
@@ -628,6 +641,10 @@ async fn list_presets(State(state): State<AppState>) -> Result<Json<Vec<PresetRe
 async fn create_preset(State(state): State<AppState>, Json(input): Json<PresetInput>) -> Result<Json<PresetRecord>, ApiError> {
     let now = chrono::Utc::now().to_rfc3339();
     let preset = validate_preset(input, Uuid::new_v4().to_string(), now.clone(), now)?;
+    {
+        let engine = state.engine.read().await;
+        validate_preset_patch(&preset, &engine.fixtures)?;
+    }
     store::insert_preset(&state.pool, &preset).await.map_err(|error| {
         ApiError::bad_request(format!("Could not store preset (names must be unique): {}", error))
     })?;
@@ -640,6 +657,10 @@ async fn update_preset(State(state): State<AppState>, Path(id): Path<String>, Js
         .into_iter().find(|preset| preset.id == id)
         .ok_or_else(|| ApiError::not_found("Preset not found"))?;
     let preset = validate_preset(input, id, existing.created_at, chrono::Utc::now().to_rfc3339())?;
+    {
+        let engine = state.engine.read().await;
+        validate_preset_patch(&preset, &engine.fixtures)?;
+    }
     if !store::update_preset(&state.pool, &preset).await.map_err(ApiError::internal)? {
         return Err(ApiError::not_found("Preset not found"));
     }
@@ -672,10 +693,19 @@ async fn apply_preset(State(state): State<AppState>, Path(id): Path<String>, Jso
     }
     // A preset stores semantic attributes, not channel offsets. This lets a
     // palette recorded from one fixture type apply to compatible target types.
-    let mut source_attributes: HashMap<String, u8> = HashMap::new();
+    let mut totals: HashMap<String, (u32, u32)> = HashMap::new();
     for attributes in preset.values.values() {
-        for (attribute, value) in attributes { source_attributes.entry(attribute.clone()).or_insert(*value); }
+        for (attribute, value) in attributes {
+            let entry = totals.entry(attribute.clone()).or_insert((0, 0));
+            entry.0 += *value as u32;
+            entry.1 += 1;
+        }
     }
+    // A group preset becomes a deterministic attribute palette: average the
+    // stored source fixtures so HashMap iteration order cannot change its look.
+    let source_attributes = totals.into_iter()
+        .map(|(attribute, (sum, count))| (attribute, ((sum + count / 2) / count) as u8))
+        .collect::<HashMap<String, u8>>();
     if source_attributes.is_empty() { return Err(ApiError::bad_request("Preset contains no usable attributes")); }
     let mut applied = 0usize;
     for fixture_id in &input.fixture_ids {
