@@ -19,7 +19,7 @@ Implemented and covered by CI:
 - Additive SQLite migrations; the default database selection preserves the larger existing legacy database during the product rename.
 - Simulator-only output at a fixed 30 Hz cadence.
 
-Verified checkpoint 61fadbab passed the frontend production build and all 55 Rust tests. Follow-up frontend work synchronizes visible executor status with the sequence sheet; check the latest CI run before treating that final UI adjustment as verified.
+Verified checkpoint 7a2930ff passed the frontend production build and all 55 Rust tests, including the visible-page executor polling and programmer refresh cleanup.
 
 ## Do not use this build to drive real fixtures yet
 
