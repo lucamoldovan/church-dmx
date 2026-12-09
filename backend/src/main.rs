@@ -1122,6 +1122,9 @@ async fn record_cue(
         return Err(ApiError::bad_request("This sequence has reached its cue limit"));
     }
     let engine = state.engine.read().await;
+    if engine.sequence_positions.contains_key(&sequence_id) {
+        return Err(ApiError::bad_request("Stop the sequence before recording another cue"));
+    }
     if engine.fixtures.is_empty() {
         return Err(ApiError::bad_request("Patch fixtures and set a look before recording a cue"));
     }
