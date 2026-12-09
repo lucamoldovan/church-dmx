@@ -71,7 +71,14 @@ pub fn resolve_attribute(
     contributions: &[Contribution],
     behavior: AttributeBehavior,
 ) -> Option<u8> {
-    let valid: Vec<&Contribution> = contributions.iter()
+    resolve_contributions(contributions.iter(), behavior)
+}
+
+fn resolve_contributions<'a>(
+    contributions: impl IntoIterator<Item = &'a Contribution>,
+    behavior: AttributeBehavior,
+) -> Option<u8> {
+    let valid: Vec<&Contribution> = contributions.into_iter()
         .filter(|layer| layer.validate().is_ok())
         .collect();
     if valid.is_empty() {
@@ -117,6 +124,92 @@ pub fn resolve_attribute(
     }
 
     Some(value as u8)
+}
+
+
+/// Stable key for one semantic fixture attribute. A fixture's "red" and
+/// "dimmer" are separate ownership lanes even when they share one DMX device.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AttributeKey {
+    pub fixture_id: String,
+    pub attribute: String,
+}
+
+impl AttributeKey {
+    pub fn new(fixture_id: impl Into<String>, attribute: impl Into<String>) -> Self {
+        Self { fixture_id: fixture_id.into(), attribute: attribute.into() }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct OwnedLayer {
+    owner_id: String,
+    contribution: Contribution,
+}
+
+/// In-memory ownership store for live busking layers.
+///
+/// An owner is typically a programmer session, playback instance, preset fader
+/// or effect instance. Updating an owner replaces its contribution for that
+/// attribute; clearing/releasing an owner removes only its own contributions.
+#[derive(Debug, Default)]
+pub struct LayerStore {
+    by_attribute: HashMap<AttributeKey, Vec<OwnedLayer>>,
+}
+
+impl LayerStore {
+    pub fn upsert(
+        &mut self,
+        key: AttributeKey,
+        owner_id: impl Into<String>,
+        contribution: Contribution,
+    ) -> Result<(), &'static str> {
+        contribution.validate()?;
+        let owner_id = owner_id.into();
+        let layers = self.by_attribute.entry(key).or_default();
+        if let Some(existing) = layers.iter_mut().find(|layer| layer.owner_id == owner_id) {
+            existing.contribution = contribution;
+        } else {
+            layers.push(OwnedLayer { owner_id, contribution });
+        }
+        Ok(())
+    }
+
+    /// Remove one owner's values from every fixture attribute it controls.
+    /// Returns the number of attribute contributions removed.
+    pub fn remove_owner(&mut self, owner_id: &str) -> usize {
+        let mut removed = 0;
+        self.by_attribute.retain(|_, layers| {
+            let before = layers.len();
+            layers.retain(|layer| layer.owner_id != owner_id);
+            removed += before - layers.len();
+            !layers.is_empty()
+        });
+        removed
+    }
+
+    /// Remove one owner's value from one fixture attribute only.
+    pub fn remove_attribute_owner(&mut self, key: &AttributeKey, owner_id: &str) -> bool {
+        let mut removed = false;
+        if let Some(layers) = self.by_attribute.get_mut(key) {
+            let before = layers.len();
+            layers.retain(|layer| layer.owner_id != owner_id);
+            removed = layers.len() != before;
+            if layers.is_empty() {
+                self.by_attribute.remove(key);
+            }
+        }
+        removed
+    }
+
+    pub fn resolve(&self, key: &AttributeKey, behavior: AttributeBehavior) -> Option<u8> {
+        let layers = self.by_attribute.get(key)?;
+        resolve_contributions(layers.iter().map(|layer| &layer.contribution), behavior)
+    }
+
+    pub fn layer_count(&self, key: &AttributeKey) -> usize {
+        self.by_attribute.get(key).map_or(0, Vec::len)
+    }
 }
 
 #[cfg(test)]
@@ -209,6 +302,72 @@ mod tests {
             resolve_attribute(&contributions, AttributeBehavior::HighestTakesPrecedence),
             Some(140)
         );
+    }
+
+    #[test]
+    fn clearing_programmer_reveals_the_still_running_playback() {
+        let key = AttributeKey::new("spot-1", "color");
+        let mut store = LayerStore::default();
+        store.upsert(key.clone(), "playback:verse", layer(
+            LayerSource::Playback, 30, 1, BlendMode::Replace, 80
+        )).unwrap();
+        store.upsert(key.clone(), "programmer", layer(
+            LayerSource::Programmer, 100, 2, BlendMode::Replace, 210
+        )).unwrap();
+
+        assert_eq!(store.resolve(&key, AttributeBehavior::LatestTakesPrecedence), Some(210));
+        assert_eq!(store.remove_owner("programmer"), 1);
+        assert_eq!(store.resolve(&key, AttributeBehavior::LatestTakesPrecedence), Some(80));
+    }
+
+    #[test]
+    fn releasing_one_effect_preserves_other_live_owners() {
+        let key = AttributeKey::new("wash-1", "dimmer");
+        let mut store = LayerStore::default();
+        store.upsert(key.clone(), "playback:chorus", layer(
+            LayerSource::Playback, 30, 1, BlendMode::Replace, 120
+        )).unwrap();
+        store.upsert(key.clone(), "effect:wave", layer(
+            LayerSource::Effect, 40, 2, BlendMode::Add, 35
+        )).unwrap();
+        store.upsert(key.clone(), "programmer", layer(
+            LayerSource::Programmer, 100, 3, BlendMode::Replace, 200
+        )).unwrap();
+
+        assert_eq!(store.remove_owner("effect:wave"), 1);
+        assert_eq!(store.layer_count(&key), 2);
+        assert_eq!(store.resolve(&key, AttributeBehavior::HighestTakesPrecedence), Some(200));
+    }
+
+    #[test]
+    fn owner_updates_replace_existing_layer_instead_of_duplicating_it() {
+        let key = AttributeKey::new("wash-2", "dimmer");
+        let mut store = LayerStore::default();
+        store.upsert(key.clone(), "fader:front-wash", layer(
+            LayerSource::PresetFader, 40, 1, BlendMode::Replace, 100
+        )).unwrap();
+        store.upsert(key.clone(), "fader:front-wash", layer(
+            LayerSource::PresetFader, 40, 2, BlendMode::Replace, 175
+        )).unwrap();
+
+        assert_eq!(store.layer_count(&key), 1);
+        assert_eq!(store.resolve(&key, AttributeBehavior::HighestTakesPrecedence), Some(175));
+    }
+
+    #[test]
+    fn attribute_clear_does_not_clear_other_attributes_from_same_owner() {
+        let dimmer = AttributeKey::new("wash-3", "dimmer");
+        let red = AttributeKey::new("wash-3", "red");
+        let mut store = LayerStore::default();
+        for key in [&dimmer, &red] {
+            store.upsert(key.clone(), "programmer", layer(
+                LayerSource::Programmer, 100, 1, BlendMode::Replace, 180
+            )).unwrap();
+        }
+
+        assert!(store.remove_attribute_owner(&red, "programmer"));
+        assert_eq!(store.resolve(&dimmer, AttributeBehavior::HighestTakesPrecedence), Some(180));
+        assert_eq!(store.resolve(&red, AttributeBehavior::LatestTakesPrecedence), None);
     }
 
     #[test]
