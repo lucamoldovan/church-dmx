@@ -132,7 +132,7 @@ pub struct SequencePlaybackState {
 #[derive(Debug, Serialize)]
 pub struct SceneSummary { pub id: String, pub name: String, pub created_at: String }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SceneRecord {
     pub id: String,
     pub name: String,
