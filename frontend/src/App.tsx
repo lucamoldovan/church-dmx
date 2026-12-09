@@ -70,6 +70,7 @@ function App() {
   const [editor, setEditor] = useState<FixtureDraft | null>(null);
   const [profileName, setProfileName] = useState(profiles[0].name);
   const [activeTab, setActiveTab] = useState<"fixtures" | "universes">("fixtures");
+  const [activeWorkspace, setActiveWorkspace] = useState<"sunday" | "builder">("sunday");
 
   const selected = useMemo(() => fixtures.find(f => f.id === selectedId) ?? fixtures[0], [fixtures, selectedId]);
 
@@ -241,17 +242,19 @@ function App() {
     <main className="app-shell">
       <aside className="sidebar">
         <div className="brand"><div className="brand-mark"><AudioLines size={21}/></div><div><strong>CHURCH DMX</strong><span>LIGHTING CONTROL</span></div></div>
-        <div className="side-label">CONTROL</div>
-        <button className="nav-item active"><SlidersHorizontal size={17}/> Live control</button>
-        <button className="nav-item" onClick={() => document.getElementById("fixture-panel")?.scrollIntoView({ behavior: "smooth" })}><Lightbulb size={17}/> Fixtures & patch</button>
-        <button className="nav-item" onClick={() => document.getElementById("scenes-panel")?.scrollIntoView({ behavior: "smooth" })}><Zap size={17}/> Scenes</button>
-        <button className="nav-item" onClick={() => setActiveTab("universes")}><Radio size={17}/> DMX monitor</button>
+        <div className="side-label">WORKSPACES</div>
+        <button className={activeWorkspace === "sunday" ? "nav-item active" : "nav-item"} onClick={() => setActiveWorkspace("sunday")}><Zap size={17}/> Sunday Mode</button>
+        <button className={activeWorkspace === "builder" ? "nav-item active" : "nav-item"} onClick={() => setActiveWorkspace("builder")}><SlidersHorizontal size={17}/> Show Builder</button>
+        <div className="side-label" style={{ marginTop: 22 }}>BUILDER TOOLS</div>
+        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); document.getElementById("fixture-panel")?.scrollIntoView({ behavior: "smooth" }); }}><Lightbulb size={17}/> Fixtures & patch</button>
+        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); document.getElementById("scenes-panel")?.scrollIntoView({ behavior: "smooth" }); }}><Zap size={17}/> Scenes & cues</button>
+        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setActiveTab("universes"); }}><Radio size={17}/> DMX monitor</button>
         <div className="sidebar-bottom"><div className="transport-chip"><span className="live-dot"/><span>SIMULATOR OUTPUT</span></div><p>Physical output is disabled until your USB interface is identified and tested.</p></div>
       </aside>
 
       <section className="workspace">
         <header className="topbar">
-          <div><div className="eyebrow">LIGHTING DESK / OVERVIEW</div><h1>Live control</h1></div>
+          <div><div className="eyebrow">LIGHTING DESK / {activeWorkspace === "sunday" ? "VOLUNTEER" : "PROGRAMMER"}</div><h1>{activeWorkspace === "sunday" ? "Sunday Mode" : "Show Builder"}</h1></div>
           <div className="top-actions">
             <div className={status ? "connection online" : "connection offline"}><span className="live-dot"/>{status ? "Engine online" : "Engine offline"}</div>
             <button className="icon-button" title="Refresh status" onClick={() => void refresh()}><RefreshCw size={17}/></button>
@@ -260,7 +263,42 @@ function App() {
         {error && <div className="error-banner"><AlertTriangle size={17}/><span>{error}</span><button onClick={() => setError("")}>Dismiss</button></div>}
 
         <div className="content">
-          <section className="hero-panel">
+          {activeWorkspace === "sunday" ? (
+            <div className="sunday-workspace">
+              <section className="hero-panel">
+                <div className="hero-copy"><div className="eyebrow">SUNDAY SERVICE</div><h2>{status ? "Ready for the service." : "Lighting engine offline"}</h2><p>Choose a prepared look. The Show Builder is there when you need to create or change one.</p></div>
+                <div className="hero-icon"><Zap size={34}/><span className="pulse-ring"/></div>
+                <div className="hero-stats">
+                  <div><span>PREPARED LOOKS</span><strong>{scenes.length}</strong></div>
+                  <div><span>PATCHED FIXTURES</span><strong>{status?.fixture_count ?? "—"}</strong></div>
+                  <div><span>OUTPUT</span><strong className="small-stat">{status?.transport ?? "Offline"}</strong></div>
+                </div>
+              </section>
+
+              <section className="master-row">
+                <div className="master-card">
+                  <div className="section-heading"><div><span className="eyebrow">SERVICE LEVEL</span><h3>Grand master</h3></div><strong className="value-readout">{master}%</strong></div>
+                  <input aria-label="Grand master" type="range" min="0" max="100" value={master} onChange={e => void changeMaster(Number(e.target.value))}/>
+                  <div className="range-labels"><span>0%</span><span>100%</span></div>
+                </div>
+                <button className={status?.blackout ? "blackout-card engaged" : "blackout-card"} disabled={!status || busy} onClick={() => void run(() => api.blackout(!status?.blackout))}>
+                  <Power size={25}/><span>{status?.blackout ? "BLACKOUT ACTIVE" : "BLACKOUT"}</span><small>{status?.blackout ? "Tap to restore the lighting" : "Emergency software blackout"}</small>
+                </button>
+              </section>
+
+              <section className="panel sunday-looks">
+                <div className="panel-header"><div><span className="eyebrow">READY TO PLAY</span><h3>Service looks</h3></div><div className="fade-control"><label htmlFor="sunday-fade">Fade</label><input id="sunday-fade" type="number" min="0" max="60" step="0.5" value={fade} onChange={e => setFade(Math.max(0, Math.min(60, Number(e.target.value))))}/><span>sec</span></div></div>
+                {scenes.length === 0 ? (
+                  <div className="empty-state"><Lightbulb size={26}/><strong>No service looks published yet</strong><span>Open Show Builder, set your lights and record the first look.</span><button className="primary-button" onClick={() => setActiveWorkspace("builder")}>Open Show Builder</button></div>
+                ) : (
+                  <div className="scene-grid">{scenes.map(scene => <div className="scene-card sunday-scene" key={scene.id}><div className="scene-symbol"><Zap size={20}/></div><div className="scene-info"><strong>{scene.name}</strong><small>Prepared lighting look</small></div><button className="recall-button" disabled={busy || !status} onClick={() => void run(() => api.recallScene(scene.id, fade))}>GO <span>→</span></button></div>)}</div>
+                )}
+              </section>
+              <footer className="footer-note"><Activity size={15}/><span>Simulator output · Physical DMX is not connected</span><span className="footer-spacer"/><button className="secondary-button" onClick={() => setActiveWorkspace("builder")}>Open advanced Show Builder</button></footer>
+            </div>
+          ) : (
+          <>
+            <section className="hero-panel">
             <div className="hero-copy"><div className="eyebrow">OUTPUT STATUS</div><h2>{status ? "Your lighting engine is ready." : "Waiting for lighting engine"}</h2><p>{status ? "Patch fixtures, control channels, record lighting looks and recall scenes." : "Start the Rust backend to connect this control surface."}</p></div>
             <div className="hero-icon"><Radio size={34}/><span className="pulse-ring"/></div>
             <div className="hero-stats">
@@ -325,6 +363,8 @@ function App() {
             {scenes.length === 0 ? <div className="empty-state compact">No scenes recorded. Set your fixture values and save your first look.</div> : <div className="scene-grid">{scenes.map(scene => <div className="scene-card" key={scene.id}><div className="scene-symbol"><Zap size={18}/></div><div className="scene-info"><strong>{scene.name}</strong><small>{new Date(scene.created_at).toLocaleString()}</small></div><button className="recall-button" disabled={busy} onClick={() => void run(() => api.recallScene(scene.id, fade))}>GO <span>→</span></button><button className="icon-button danger" title="Delete scene" onClick={() => { if (window.confirm(`Delete scene ${scene.name}?`)) void run(() => api.deleteScene(scene.id)); }}><Trash2 size={14}/></button></div>)}</div>}
           </section>
           <footer className="footer-note"><Activity size={15}/><span>Local simulator mode · No physical DMX signal is being transmitted</span><span className="footer-spacer"/><CircleHelp size={15}/><span>Patch editor · Universe monitor</span></footer>
+          </>
+          )}
         </div>
       </section>
 
