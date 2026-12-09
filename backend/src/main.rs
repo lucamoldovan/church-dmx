@@ -356,6 +356,7 @@ async fn stop_effect(State(state): State<AppState>, Path(id): Path<String>) -> R
 /// continue to run and are resolved together when a universe snapshot is built.
 async fn engine_frame_loop(engine: Arc<RwLock<EngineState>>, events: broadcast::Sender<String>) {
     let mut ticker = tokio::time::interval(Duration::from_millis(33));
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         ticker.tick().await;
         let mut state = engine.write().await;
