@@ -120,6 +120,12 @@ pub struct RecordCueInput {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct UpdateCueInput {
+    pub name: String,
+    pub fade_seconds: f32,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct SequenceTransportInput { pub action: String }
 
 #[derive(Debug, Serialize)]
