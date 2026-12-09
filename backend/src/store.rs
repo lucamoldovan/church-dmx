@@ -205,8 +205,16 @@ mod tests {
         .await
         .unwrap();
 
-        assert_eq!(version, 2);
+        let group_table: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='fixture_groups'"
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+        assert_eq!(version, 3);
         assert_eq!(show_table, 1);
+        assert_eq!(group_table, 1);
     }
 
     #[tokio::test]
@@ -237,6 +245,26 @@ mod tests {
         let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM fixtures")
             .fetch_one(&pool).await.unwrap();
         assert_eq!(rows, 0);
+    }
+
+    #[tokio::test]
+    async fn fixture_groups_round_trip_through_sqlite() {
+        let pool = test_pool().await;
+        initialize(&pool).await.unwrap();
+        let group = FixtureGroup {
+            id: "front-wash".into(),
+            name: "Front Wash".into(),
+            fixture_ids: vec!["left".into(), "right".into()],
+            created_at: "2026-12-09T10:00:00Z".into(),
+            updated_at: "2026-12-09T10:00:00Z".into(),
+        };
+        insert_group(&pool, &group).await.unwrap();
+        let loaded = load_groups(&pool).await.unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].name, "Front Wash");
+        assert_eq!(loaded[0].fixture_ids, vec!["left", "right"]);
+        assert!(delete_group(&pool, "front-wash").await.unwrap());
+        assert!(load_groups(&pool).await.unwrap().is_empty());
     }
 
     #[tokio::test]
