@@ -6,6 +6,7 @@ import {
 import { api } from "./api";
 import { SelectionGrid } from "./SelectionGrid";
 import { ProgrammerPanel } from "./ProgrammerPanel";
+import { SimpleDesk } from "./SimpleDesk";
 import type { CueSequenceDocument, CueSequenceSummary, EffectSummary, EffectWaveform, EngineStatus, Fixture, FixtureChannel, FixtureGroup, Scene, SequencePlaybackState, ShowFile, UniverseSnapshot } from "./types";
 
 type ChannelAttribute = FixtureChannel["attribute"];
@@ -481,6 +482,7 @@ function App() {
         <button className={activeWorkspace === "sunday" ? "nav-item active" : "nav-item"} onClick={() => setActiveWorkspace("sunday")}><Zap size={17}/> Sunday Mode</button>
         <button className={activeWorkspace === "builder" ? "nav-item active" : "nav-item"} onClick={() => setActiveWorkspace("builder")}><SlidersHorizontal size={17}/> Show Builder</button>
         <div className="side-label" style={{ marginTop: 22 }}>BUILDER TOOLS</div>
+        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setFocusSection("simple-desk-panel"); }}><SlidersHorizontal size={17}/> Simple Desk</button>
         <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setActiveTab("fixtures"); setFocusSection("fixture-panel"); }}><Lightbulb size={17}/> Fixtures & patch</button>
         <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setFocusSection("groups-panel"); }}><Users size={17}/> Fixture groups</button>
         <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setFocusSection("sequences-panel"); }}><Zap size={17}/> Scenes & cues</button>
@@ -581,6 +583,7 @@ function App() {
             </div>
           </section>
 
+          <SimpleDesk fixtures={fixtures} universes={universes} scenes={scenes} groups={groups} selectedIds={selectedIds} onSelectionChange={ids => { setSelectedIds(ids); if (ids[0]) setSelectedId(ids[0]); }} onRefresh={() => void refresh()} fadeSeconds={fade} onFadeChange={setFade} blackout={!!status?.blackout} onBlackout={() => { if (status) void run(() => api.blackout(!status.blackout)); }}/>
           <SelectionGrid fixtures={fixtures} selectedIds={selectedIds} onSelectionChange={ids => { setSelectedIds(ids); if (ids[0]) setSelectedId(ids[0]); }}/>
           <ProgrammerPanel fixtures={fixtures} selectedIds={selectedIds} onApplied={() => void refresh()}/>
 
