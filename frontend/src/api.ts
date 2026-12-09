@@ -24,6 +24,7 @@ export const api = {
     request<Fixture>(`/api/fixtures/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(input) }),
   deleteFixture: (id: string) =>
     request<void>(`/api/fixtures/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  clearProgrammer: () => request<EngineStatus>("/api/programmer/clear", { method: "POST" }),
   setChannel: (id: string, index: number, value: number) =>
     request<Fixture>(`/api/fixtures/${encodeURIComponent(id)}/channels/${index}`, {
       method: "PUT", body: JSON.stringify({ value })
