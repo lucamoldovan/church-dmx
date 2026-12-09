@@ -96,6 +96,8 @@ async fn main() -> anyhow::Result<()> {
 
     let app = Router::new()
         .route("/api/health", get(health))
+        .route("/api/show/export", get(export_show))
+        .route("/api/show/import", post(import_show))
         .route("/api/snapshot", get(dashboard_snapshot))
         .route("/api/fixtures", get(list_fixtures).post(create_fixture))
         .route("/api/fixtures/import", post(import_fixtures))
@@ -118,7 +120,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/blackout", put(set_blackout))
         .route("/ws", get(websocket))
         .with_state(state)
-        .layer(DefaultBodyLimit::max(64 * 1024))
+        .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
         .layer(TraceLayer::new_for_http());
 
     // Loopback-only by default. LAN exposure must be an explicit, authenticated deployment decision.
@@ -218,6 +220,142 @@ async fn list_fixtures(State(state): State<AppState>) -> Json<Vec<Fixture>> {
     let mut fixtures = engine.fixtures.values().map(|fixture| resolved_fixture(&engine, fixture)).collect::<Vec<_>>();
     fixtures.sort_by(|a, b| a.universe.cmp(&b.universe).then(a.address.cmp(&b.address)));
     Json(fixtures)
+}
+
+fn validate_show_file(show: &ShowFile) -> Result<(), ApiError> {
+    if show.format != "kavora-show" || show.version != 1 {
+        return Err(ApiError::bad_request("Unsupported show file format or version"));
+    }
+    if show.fixtures.len() > 512 || show.scenes.len() > 1024
+        || show.groups.len() > 128 || show.sequences.len() > 128 {
+        return Err(ApiError::bad_request("Show file exceeds supported object limits"));
+    }
+
+    let mut fixtures = HashMap::new();
+    for fixture in &show.fixtures {
+        let validated = FixtureInput {
+            name: fixture.name.clone(), universe: fixture.universe,
+            address: fixture.address, channels: fixture.channels.clone(),
+        }.into_fixture(fixture.id.clone())?;
+        if fixtures.contains_key(&validated.id) {
+            return Err(ApiError::bad_request("Show file contains duplicate fixture IDs"));
+        }
+        validate_patch(&fixtures, &validated, None)?;
+        fixtures.insert(validated.id.clone(), validated);
+    }
+
+    let mut scene_ids = HashSet::new();
+    for scene in &show.scenes {
+        if scene.name.trim().is_empty() || scene.name.len() > 64 || !scene_ids.insert(&scene.id) {
+            return Err(ApiError::bad_request("Show file contains an invalid or duplicate scene"));
+        }
+        for (fixture_id, values) in &scene.values {
+            let fixture = fixtures.get(fixture_id)
+                .ok_or_else(|| ApiError::bad_request(format!("Scene references missing fixture {}", fixture_id)))?;
+            if values.len() != fixture.channels.len() {
+                return Err(ApiError::bad_request(format!("Scene data does not match fixture {} channel count", fixture.name)));
+            }
+        }
+    }
+
+    let mut group_ids = HashSet::new();
+    let mut group_names = HashSet::new();
+    for group in &show.groups {
+        if group.name.trim().is_empty() || group.name.len() > 64
+            || !group_ids.insert(&group.id)
+            || !group_names.insert(group.name.to_ascii_lowercase()) {
+            return Err(ApiError::bad_request("Show file contains an invalid or duplicate fixture group"));
+        }
+        if group.fixture_ids.is_empty() || group.fixture_ids.len() > 128 {
+            return Err(ApiError::bad_request(format!("Group {} must contain 1–128 fixtures", group.name)));
+        }
+        let mut members = HashSet::new();
+        for fixture_id in &group.fixture_ids {
+            if !members.insert(fixture_id) || !fixtures.contains_key(fixture_id) {
+                return Err(ApiError::bad_request(format!("Group {} contains a duplicate or missing fixture", group.name)));
+            }
+        }
+    }
+
+    let mut sequence_ids = HashSet::new();
+    let mut sequence_names = HashSet::new();
+    let mut cue_ids = HashSet::new();
+    for item in &show.sequences {
+        let sequence = &item.sequence;
+        if sequence.name.trim().is_empty() || sequence.name.len() > 64
+            || !sequence_ids.insert(&sequence.id)
+            || !sequence_names.insert(sequence.name.to_ascii_lowercase())
+            || item.cues.len() > 4096 {
+            return Err(ApiError::bad_request("Show file contains an invalid or duplicate cue sequence"));
+        }
+        let mut cue_numbers = HashSet::new();
+        for cue in &item.cues {
+            if cue.sequence_id != sequence.id || cue.name.trim().is_empty() || cue.name.len() > 64
+                || cue.cue_number == 0 || !cue_numbers.insert(cue.cue_number)
+                || !cue_ids.insert(&cue.id) || !cue.fade_seconds.is_finite()
+                || !(0.0..=60.0).contains(&cue.fade_seconds) {
+                return Err(ApiError::bad_request(format!("Sequence {} contains an invalid cue", sequence.name)));
+            }
+            for (fixture_id, values) in &cue.values {
+                let fixture = fixtures.get(fixture_id)
+                    .ok_or_else(|| ApiError::bad_request(format!("Cue references missing fixture {}", fixture_id)))?;
+                if values.len() != fixture.channels.len() {
+                    return Err(ApiError::bad_request(format!("Cue data does not match fixture {} channel count", fixture.name)));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn export_show(State(state): State<AppState>) -> Result<Json<ShowFile>, ApiError> {
+    let fixtures = {
+        let engine = state.engine.read().await;
+        let mut fixtures = engine.fixtures.values().cloned().collect::<Vec<_>>();
+        fixtures.sort_by(|a, b| a.universe.cmp(&b.universe).then(a.address.cmp(&b.address)));
+        fixtures
+    };
+    let (scenes, groups, sequences) = tokio::try_join!(
+        store::load_scenes(&state.pool),
+        store::load_groups(&state.pool),
+        store::list_sequences(&state.pool)
+    ).map_err(ApiError::internal)?;
+    let mut sequence_files = Vec::with_capacity(sequences.len());
+    for summary in sequences {
+        let sequence = store::load_sequence(&state.pool, &summary.id).await.map_err(ApiError::internal)?
+            .ok_or_else(|| ApiError::internal("Sequence disappeared during show export"))?;
+        let cues = store::load_cues(&state.pool, &summary.id).await.map_err(ApiError::internal)?;
+        sequence_files.push(ShowSequenceFile { sequence, cues });
+    }
+    Ok(Json(ShowFile {
+        format: "kavora-show".into(), version: 1,
+        exported_at: chrono::Utc::now().to_rfc3339(),
+        fixtures, scenes, groups, sequences: sequence_files,
+    }))
+}
+
+async fn import_show(
+    State(state): State<AppState>,
+    Json(show): Json<ShowFile>,
+) -> Result<Json<EngineStatus>, ApiError> {
+    validate_show_file(&show)?;
+    let mut engine = state.engine.write().await;
+    store::replace_show(&state.pool, &show).await.map_err(ApiError::internal)?;
+    engine.fade_generation = engine.fade_generation.wrapping_add(1);
+    engine.owner_fade_generations.clear();
+    engine.layers = LayerStore::default();
+    engine.fixtures = show.fixtures.iter().cloned().map(|fixture| (fixture.id.clone(), fixture)).collect();
+    for fixture in engine.fixtures.values().cloned().collect::<Vec<_>>() {
+        seed_fixture_layers(&mut engine, &fixture);
+    }
+    engine.effects.clear();
+    engine.sequence_positions.clear();
+    engine.sequence_targets.clear();
+    engine.sequence_fade_seconds.clear();
+    engine.sequence_paused.clear();
+    drop(engine);
+    publish(&state, "show.imported").await;
+    health(State(state)).await.map(Json)
 }
 
 async fn list_groups(State(state): State<AppState>) -> Result<Json<Vec<FixtureGroup>>, ApiError> {
