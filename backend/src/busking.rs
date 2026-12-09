@@ -405,3 +405,37 @@ mod tests {
         assert!(contributions[0].validate().is_err());
     }
 }
+
+
+#[cfg(test)]
+mod fixture_release_tests {
+    use super::*;
+
+    #[test]
+    fn removing_fixture_releases_all_of_its_layers_only() {
+        let mut store = LayerStore::default();
+        let front = AttributeKey::new("front-wash", "dimmer");
+        let rear = AttributeKey::new("rear-wash", "dimmer");
+        let value = Contribution {
+            source: LayerSource::Playback,
+            priority: 30,
+            activation_order: 1,
+            blend: BlendMode::Replace,
+            value: 180,
+        };
+        store.upsert(front.clone(), "playback:scene", value.clone()).unwrap();
+        store.upsert(rear.clone(), "playback:scene", value).unwrap();
+
+        assert_eq!(store.remove_fixture("front-wash"), 1);
+        assert_eq!(store.resolve(&front, default_behavior("dimmer")), None);
+        assert_eq!(store.resolve(&rear, default_behavior("dimmer")), Some(180));
+    }
+
+    #[test]
+    fn defaults_use_htp_for_intensity_and_ltp_for_other_attributes() {
+        assert_eq!(default_behavior("dimmer"), AttributeBehavior::HighestTakesPrecedence);
+        assert_eq!(default_behavior("intensity"), AttributeBehavior::HighestTakesPrecedence);
+        assert_eq!(default_behavior("red"), AttributeBehavior::LatestTakesPrecedence);
+        assert_eq!(default_behavior("pan"), AttributeBehavior::LatestTakesPrecedence);
+    }
+}
