@@ -509,7 +509,67 @@ async fn engine_frame_loop(engine: Arc<RwLock<EngineState>>, events: broadcast::
             error!("simulator output rejected a frame: {}", output_error);
         }
         drop(state);
-        let _ = events.send("dmx.updated".into());
+        if !active.is_empty() {
+            let _ = events.send("dmx.updated".into());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tracked_sequence_tests {
+    use super::*;
+
+    fn fixture() -> Fixture {
+        Fixture {
+            id: "front".into(),
+            name: "Front wash".into(),
+            universe: 1,
+            address: 1,
+            channels: vec![
+                FixtureChannel { name: "Dimmer".into(), attribute: "dimmer".into(), value: 0 },
+                FixtureChannel { name: "Red".into(), attribute: "red".into(), value: 0 },
+            ],
+        }
+    }
+
+    fn cue(number: u32, values: Vec<Option<u8>>) -> CueRecord {
+        CueRecord {
+            id: format!("cue-{number}"),
+            sequence_id: "service".into(),
+            cue_number: number,
+            name: format!("Cue {number}"),
+            fade_seconds: 1.0,
+            created_at: "2026-12-09T20:00:00Z".into(),
+            values: HashMap::from([("front".into(), values)]),
+        }
+    }
+
+    #[test]
+    fn sparse_cues_track_unchanged_attributes_and_apply_only_recorded_changes() {
+        let fixtures = HashMap::from([("front".into(), fixture())]);
+        let cues = vec![
+            cue(1, vec![Some(120), Some(20)]),
+            cue(2, vec![None, Some(90)]),
+            cue(3, vec![Some(0), None]),
+        ];
+        let second = tracked_sequence_values(&fixtures, &cues, 1);
+        assert_eq!(second["front"], vec![120, 90]);
+        let third = tracked_sequence_values(&fixtures, &cues, 2);
+        assert_eq!(third["front"], vec![0, 90]);
+    }
+
+    #[test]
+    fn sequence_tracking_keeps_newly_patched_fixture_baseline_until_recorded() {
+        let fixtures = HashMap::from([
+            ("front".into(), fixture()),
+            ("side".into(), Fixture {
+                id: "side".into(), name: "Side wash".into(), universe: 1, address: 10,
+                channels: vec![FixtureChannel { name: "Dimmer".into(), attribute: "dimmer".into(), value: 55 }],
+            }),
+        ]);
+        let cues = vec![cue(1, vec![Some(120), Some(20)])];
+        let tracked = tracked_sequence_values(&fixtures, &cues, 0);
+        assert_eq!(tracked["side"], vec![55]);
     }
 }
 
