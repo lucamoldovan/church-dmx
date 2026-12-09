@@ -1,0 +1,199 @@
+import { useEffect, useMemo, useState } from "react";
+import { api } from "./api";
+import type { Fixture, GridPosition } from "./types";
+
+type Props = {
+  fixtures: Fixture[];
+  selectedIds: string[];
+  onSelectionChange: (ids: string[]) => void;
+};
+
+type Cell = { x: number; y: number; z: number };
+const key = (x: number, y: number, z: number) => `${x}:${y}:${z}`;
+
+function matricksOrder(ids: string[], group: number, wings: boolean) {
+  if (!ids.length) return [];
+  const count = Math.max(1, Math.min(32, group));
+  const buckets = Array.from({ length: count }, () => [] as string[]);
+  ids.forEach((id, index) => buckets[index % count].push(id));
+  let ordered = buckets.flat();
+  if (wings && ordered.length > 2) {
+    const middle = Math.ceil(ordered.length / 2);
+    ordered = [...ordered.slice(0, middle), ...ordered.slice(middle).reverse()];
+  }
+  return ordered;
+}
+
+export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Props) {
+  const [positions, setPositions] = useState<GridPosition[]>([]);
+  const [setup, setSetup] = useState(false);
+  const [z, setZ] = useState(0);
+  const [zoom, setZoom] = useState(1);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [cursor, setCursor] = useState<Cell>({ x: 0, y: 0, z: 0 });
+  const [feedback, setFeedback] = useState("OPERATE · Click fixtures to select");
+  const [group, setGroup] = useState(1);
+  const [wings, setWings] = useState(false);
+  const [step, setStep] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    api.grid().then(value => { if (alive) setPositions(value); })
+      .catch(error => { if (alive) setFeedback(error instanceof Error ? error.message : "Grid unavailable"); });
+    return () => { alive = false; };
+  }, [fixtures.length]);
+
+  const fixtureById = useMemo(() => new Map(fixtures.map(f => [f.id, f])), [fixtures]);
+  const positionById = useMemo(() => new Map(positions.map(p => [p.fixture_id, p])), [positions]);
+  const visible = positions.filter(p => p.z === z && fixtureById.has(p.fixture_id));
+  const bounds = useMemo(() => {
+    const all = visible.length ? visible : [{ x: 0, y: 0, z }];
+    const minX = Math.min(0, ...all.map(p => p.x));
+    const maxX = Math.max(7, ...all.map(p => p.x));
+    const minY = Math.min(0, ...all.map(p => p.y));
+    const maxY = Math.max(3, ...all.map(p => p.y));
+    return { minX, maxX, minY, maxY, columns: Math.min(32, maxX - minX + 1), rows: Math.min(32, maxY - minY + 1) };
+  }, [visible, z]);
+  const cells = useMemo(() => {
+    const map = new Map<string, GridPosition>();
+    visible.forEach(p => map.set(key(p.x, p.y, p.z), p));
+    return map;
+  }, [visible]);
+  const transformed = useMemo(() => matricksOrder(selectedIds, group, wings), [selectedIds, group, wings]);
+  const activeSubselection = transformed.length ? transformed[step % transformed.length] : null;
+
+  async function commit(next: GridPosition[]) {
+    const previous = positions;
+    setPositions(next);
+    try {
+      const saved = await api.saveGrid(next);
+      setPositions(saved);
+      setFeedback("GRID POSITIONS SAVED");
+    } catch (error) {
+      setPositions(previous);
+      setFeedback(error instanceof Error ? error.message : "Could not save grid positions");
+    }
+  }
+
+  function selectFixture(id: string, event: React.MouseEvent) {
+    if (setup) return;
+    if (event.shiftKey && selectedIds.length) {
+      const anchor = positionById.get(selectedIds[selectedIds.length - 1]);
+      const target = positionById.get(id);
+      if (anchor && target && anchor.z === target.z) {
+        const ids = positions.filter(p => p.z === z && p.x >= Math.min(anchor.x, target.x) && p.x <= Math.max(anchor.x, target.x)
+          && p.y >= Math.min(anchor.y, target.y) && p.y <= Math.max(anchor.y, target.y))
+          .sort((a, b) => a.y - b.y || a.x - b.x).map(p => p.fixture_id);
+        onSelectionChange(ids);
+        return;
+      }
+    }
+    if (event.ctrlKey || event.metaKey) {
+      onSelectionChange(selectedIds.includes(id) ? selectedIds.filter(item => item !== id) : [...selectedIds, id]);
+    } else {
+      onSelectionChange([id]);
+    }
+  }
+
+  function dropAt(x: number, y: number) {
+    if (!dragId) return;
+    const source = positionById.get(dragId);
+    if (!source) return;
+    const dx = x - source.x;
+    const dy = y - source.y;
+    const moving = selectedIds.includes(dragId) ? selectedIds : [dragId];
+    const movingSet = new Set(moving);
+    const targets = new Set(moving.map(id => {
+      const p = positionById.get(id)!;
+      return key(p.x + dx, p.y + dy, p.z);
+    }));
+    const occupied = positions.find(p => targets.has(key(p.x, p.y, p.z)) && !movingSet.has(p.fixture_id));
+    if (occupied) {
+      setFeedback(`CELL OCCUPIED · ${fixtureById.get(occupied.fixture_id)?.name ?? "Fixture"}`);
+      setDragId(null);
+      return;
+    }
+    const next = positions.map(p => movingSet.has(p.fixture_id) ? { ...p, x: p.x + dx, y: p.y + dy } : p);
+    setDragId(null);
+    void commit(next);
+  }
+
+  function addSelection(ids: string[]) {
+    const next = [...selectedIds];
+    ids.forEach(id => { if (!next.includes(id)) next.push(id); });
+    onSelectionChange(next);
+  }
+
+  const allZ = [...new Set(positions.map(p => p.z))].sort((a, b) => a - b);
+  const gridCells = [];
+  for (let y = bounds.minY; y <= bounds.maxY; y++) {
+    for (let x = bounds.minX; x <= bounds.maxX; x++) gridCells.push({ x, y, position: cells.get(key(x, y, z)) });
+  }
+
+  return <section className="panel selection-grid-panel" id="selection-grid-panel">
+    <div className="panel-header grid-panel-header">
+      <div><span className="eyebrow">SPATIAL PROGRAMMING</span><h3>Selection Grid</h3></div>
+      <div className="grid-toolbar">
+        <button className={setup ? "secondary-button grid-mode setup" : "secondary-button grid-mode"} onClick={() => { setSetup(!setup); setFeedback(!setup ? "SETUP · Drag fixtures to reposition" : "OPERATE · Click fixtures to select"); }}>{setup ? "✓ SETUP" : "OPERATE"}</button>
+        <button className="secondary-button" onClick={() => setZoom(v => Math.max(.65, +(v - .1).toFixed(2)))} aria-label="Zoom out">−</button>
+        <span className="grid-zoom">{Math.round(zoom * 100)}%</span>
+        <button className="secondary-button" onClick={() => setZoom(v => Math.min(1.5, +(v + .1).toFixed(2)))} aria-label="Zoom in">+</button>
+        <button className="secondary-button" onClick={() => setZoom(1)}>FIT</button>
+      </div>
+    </div>
+    <div className="grid-subbar">
+      <label>LAYOUT Z <select value={z} onChange={e => setZ(Number(e.target.value))}>{allZ.map(layer => <option key={layer} value={layer}>{layer}</option>)}</select></label>
+      <span>ORIGIN 0 / 0</span><span>SELECTED {selectedIds.length}</span><span>{setup ? "POSITION EDIT" : "SELECTION MODE"}</span>
+      <span className="grid-feedback">{feedback}</span>
+    </div>
+    <div className="selection-grid-viewport">
+      <div className="selection-grid-canvas" style={{ transform: `scale(${zoom})`, transformOrigin: "top left" }}>
+        <div className="selection-grid" style={{ gridTemplateColumns: `repeat(${bounds.columns}, 88px)`, gridTemplateRows: `repeat(${bounds.rows}, 66px)` }}>
+          {gridCells.map(cell => {
+            const fixture = cell.position ? fixtureById.get(cell.position.fixture_id) : undefined;
+            const selected = fixture ? selectedIds.includes(fixture.id) : false;
+            const active = fixture && activeSubselection === fixture.id;
+            return <div key={key(cell.x, cell.y, z)} className={cell.x === 0 && cell.y === 0 ? "grid-cell origin-cell" : "grid-cell"}
+              onDragOver={event => { if (setup) event.preventDefault(); }}
+              onDrop={event => { event.preventDefault(); dropAt(cell.x, cell.y); }}
+              onClick={event => {
+                if (fixture) { selectFixture(fixture.id, event); return; }
+                setCursor({ x: cell.x, y: cell.y, z });
+                if (!setup && (event.ctrlKey || event.metaKey)) setFeedback(`CURSOR · ${cell.x} / ${cell.y}`);
+              }}>
+              {fixture ? <button draggable={setup} onDragStart={() => setDragId(fixture.id)}
+                onDragEnd={() => setDragId(null)}
+                onClick={event => { event.stopPropagation(); selectFixture(fixture.id, event); }}
+                className={`grid-fixture-tile${selected ? " selected" : ""}${active ? " active-step" : ""}${setup ? " draggable" : ""}`}
+                title={`${fixture.name} · X ${cell.x} Y ${cell.y} Z ${z}`}>
+                <strong>{fixture.name}</strong><small>{fixture.channels.length} CH · U{fixture.universe}</small><span className="grid-tile-index">{selected ? selectedIds.indexOf(fixture.id) + 1 : fixture.address}</span>
+              </button> : <div className={cursor.x === cell.x && cursor.y === cell.y && cursor.z === z ? "grid-empty cursor" : "grid-empty"}>
+                <span>{cell.x},{cell.y}</span>
+              </div>}
+              {cell.x === 0 && cell.y === 0 && <span className="grid-origin-label">ORIGIN</span>}
+            </div>;
+          })}
+        </div>
+      </div>
+    </div>
+    <div className="grid-bottom-bar">
+      <div className="grid-selection-actions">
+        <button onClick={() => onSelectionChange(fixtures.map(f => f.id))}>ALL</button>
+        <button onClick={() => onSelectionChange([])}>CLEAR</button>
+        <button onClick={() => onSelectionChange(fixtures.filter(f => !selectedIds.includes(f.id)).map(f => f.id))}>INVERT</button>
+        <button onClick={() => addSelection(fixtures.filter((_, i) => i % 2 === 0).map(f => f.id))}>ODD</button>
+        <button onClick={() => addSelection(fixtures.filter((_, i) => i % 2 === 1).map(f => f.id))}>EVEN</button>
+        <button onClick={() => onSelectionChange(selectedIds.length ? [selectedIds[(selectedIds.length - 1 + fixtures.length) % selectedIds.length]] : fixtures[0] ? [fixtures[0].id] : [])}>LAST</button>
+      </div>
+      <div className="grid-matricks">
+        <span className="eyebrow">MATRICKS · SELECTION DISTRIBUTION</span>
+        <label>GROUP <input type="number" min="1" max="32" value={group} onChange={e => setGroup(Math.max(1, Math.min(32, Number(e.target.value) || 1)))}/></label>
+        <label><input type="checkbox" checked={wings} onChange={e => setWings(e.target.checked)}/> WINGS</label>
+        <button onClick={() => setStep(v => Math.max(0, v - 1))}>PREV</button>
+        <button onClick={() => setStep(v => v + 1)}>NEXT</button>
+        <span>STEP {transformed.length ? step % transformed.length + 1 : 0}/{transformed.length}</span>
+      </div>
+    </div>
+    <div className="grid-footer-note">GRID POSITIONS ARE INDEPENDENT OF DMX PATCH ADDRESSES · {setup ? "SETUP MODE: drag selected fixtures together" : "CTRL/CMD CLICK: ADD OR REMOVE · SHIFT CLICK: RECTANGLE"}</div>
+  </section>;
+}
