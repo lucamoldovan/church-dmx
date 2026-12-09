@@ -81,8 +81,8 @@ pub async fn save(pool: &SqlitePool, fixtures: &[Fixture], positions: Vec<GridPo
         if !known.contains(position.fixture_id.as_str()) || !ids.insert(position.fixture_id.as_str()) {
             return Err(ApiError::bad_request("Grid layout contains an unknown or duplicate fixture"));
         }
-        if !(-10000..=10000).contains(&position.x) || !(-10000..=10000).contains(&position.y) || !(-10000..=10000).contains(&position.z) {
-            return Err(ApiError::bad_request("Grid coordinates must be between -10000 and 10000"));
+        if !(-32..=32).contains(&position.x) || !(-10000..=10000).contains(&position.y) || !(-10000..=10000).contains(&position.z) {
+            return Err(ApiError::bad_request("Grid coordinates must be between -32 and 32"));
         }
         if !cells.insert((position.x, position.y, position.z)) {
             return Err(ApiError::bad_request("Two fixtures cannot occupy the same grid cell"));
