@@ -320,7 +320,8 @@ fn validate_show_file(show: &ShowFile) -> Result<(), ApiError> {
             if cue.sequence_id != sequence.id || cue.name.trim().is_empty() || cue.name.len() > 64
                 || cue.cue_number == 0 || !cue_numbers.insert(cue.cue_number)
                 || !cue_ids.insert(&cue.id) || !cue.fade_seconds.is_finite()
-                || !(0.0..=60.0).contains(&cue.fade_seconds) {
+                || !(0.0..=60.0).contains(&cue.fade_seconds)
+                || !cue.delay_seconds.is_finite() || !(0.0..=60.0).contains(&cue.delay_seconds) {
                 return Err(ApiError::bad_request(format!("Sequence {} contains an invalid cue", sequence.name)));
             }
             for (fixture_id, values) in &cue.values {
@@ -873,6 +874,7 @@ mod tracked_sequence_tests {
             cue_number: number,
             name: format!("Cue {number}"),
             fade_seconds: 1.0,
+            delay_seconds: 0.0,
             created_at: "2026-12-09T20:00:00Z".into(),
             values: HashMap::from([("front".into(), values)]),
         }
@@ -899,7 +901,7 @@ mod tracked_sequence_tests {
                 },
                 cues: vec![CueRecord {
                     id: "cue".into(), sequence_id: "sequence".into(), cue_number: 1,
-                    name: "Welcome".into(), fade_seconds: 2.0, created_at: now,
+                    name: "Welcome".into(), fade_seconds: 2.0, delay_seconds: 0.0, created_at: now,
                     values: HashMap::from([("front".into(), vec![Some(100), Some(20)])]),
                 }],
             }],
@@ -1015,6 +1017,7 @@ async fn start_layer_fade(
     events: broadcast::Sender<String>,
     owner_id: String,
     target_values: HashMap<String, Vec<u8>>,
+    delay_seconds: f32,
     duration: f32,
     source: LayerSource,
     priority: u8,
@@ -1026,6 +1029,8 @@ async fn start_layer_fade(
         (*generation, state.fade_generation)
     };
     tokio::spawn(async move {
+        let delay = delay_seconds.clamp(0.0, 60.0);
+        if delay > 0.0 { tokio::time::sleep(Duration::from_secs_f32(delay)).await; }
         let starting = {
             let state = engine.read().await;
             if state.fade_generation != patch_generation
@@ -1128,6 +1133,9 @@ async fn record_cue(
     if !input.fade_seconds.is_finite() || !(0.0..=60.0).contains(&input.fade_seconds) {
         return Err(ApiError::bad_request("Cue fade must be between 0 and 60 seconds"));
     }
+    if !input.delay_seconds.is_finite() || !(0.0..=60.0).contains(&input.delay_seconds) {
+        return Err(ApiError::bad_request("Cue delay must be between 0 and 60 seconds"));
+    }
     if store::load_sequence(&state.pool, &sequence_id).await.map_err(ApiError::internal)?.is_none() {
         return Err(ApiError::not_found("Cue sequence not found"));
     }
@@ -1164,7 +1172,7 @@ async fn record_cue(
     drop(engine);
     let cue = CueRecord {
         id: Uuid::new_v4().to_string(), sequence_id, cue_number,
-        name: name.to_owned(), fade_seconds: input.fade_seconds,
+        name: name.to_owned(), fade_seconds: input.fade_seconds, delay_seconds: input.delay_seconds,
         created_at: chrono::Utc::now().to_rfc3339(), values: sparse,
     };
     store::insert_cue(&state.pool, &cue).await.map_err(ApiError::internal)?;
@@ -1191,7 +1199,7 @@ async fn update_cue(
     if state.engine.read().await.sequence_positions.contains_key(&sequence_id) {
         return Err(ApiError::bad_request("Stop the sequence before editing its cue sheet"));
     }
-    if !store::update_cue(&state.pool, &sequence_id, &cue_id, name, input.fade_seconds)
+    if !store::update_cue(&state.pool, &sequence_id, &cue_id, name, input.fade_seconds, input.delay_seconds)
         .await.map_err(ApiError::internal)? {
         return Err(ApiError::not_found("Cue not found in this sequence"));
     }
@@ -1270,7 +1278,7 @@ async fn sequence_transport(
             let fade = engine.sequence_fade_seconds.get(&sequence_id).copied().unwrap_or(0.0);
             (index, target, fade)
         };
-        start_layer_fade(state.engine.clone(), state.events.clone(), owner_id, target, fade, LayerSource::Playback, 30).await;
+        start_layer_fade(state.engine.clone(), state.events.clone(), owner_id, target, 0.0, fade, LayerSource::Playback, 30).await;
         let cue_number = cues.get(index).map(|cue| cue.cue_number);
         publish(&state, "sequences.playback").await;
         return Ok(Json(SequencePlaybackState { sequence_id, current_cue_number: cue_number, paused: false }));
@@ -1282,7 +1290,7 @@ async fn sequence_transport(
     if cues.is_empty() {
         return Err(ApiError::bad_request("Record at least one cue before starting this sequence"));
     }
-    let (index, target, fade) = {
+    let (index, target, delay, fade) = {
         let mut engine = state.engine.write().await;
         let current = engine.sequence_positions.get(&sequence_id).copied();
         let index = if action == "go" {
@@ -1297,9 +1305,9 @@ async fn sequence_transport(
         engine.sequence_targets.insert(sequence_id.clone(), target.clone());
         engine.sequence_fade_seconds.insert(sequence_id.clone(), cue.fade_seconds);
         engine.sequence_paused.remove(&sequence_id);
-        (index, target, cue.fade_seconds)
+        (index, target, cue.delay_seconds, cue.fade_seconds)
     };
-    start_layer_fade(state.engine.clone(), state.events.clone(), owner_id, target, fade, LayerSource::Playback, 30).await;
+    start_layer_fade(state.engine.clone(), state.events.clone(), owner_id, target, delay, fade, LayerSource::Playback, 30).await;
     publish(&state, "sequences.playback").await;
     Ok(Json(SequencePlaybackState {
         sequence_id, current_cue_number: cues.get(index).map(|cue| cue.cue_number), paused: false,
@@ -1442,7 +1450,7 @@ async fn recall_scene(State(state): State<AppState>, Path(id): Path<String>, Jso
     let target_values = scene.values;
     start_layer_fade(
         state.engine.clone(), state.events.clone(), "playback:scene".into(),
-        target_values, input.fade_seconds, LayerSource::Playback, 30,
+        target_values, 0.0, input.fade_seconds, LayerSource::Playback, 30,
     ).await;
     Ok(StatusCode::ACCEPTED)
 }
