@@ -19,7 +19,7 @@ The strongest architectural choice is the attribute ownership model. It gives th
 - The only output implementation is `SimulatorOutput`; the output trait accepts complete 512-slot universe frames.
 - The engine frame loop runs at approximately 30 Hz and resolves fixture attributes before producing simulator frames.
 - The current patch, scenes, groups, sequences, cues and typed preset pools use SQLite. Fixture grid positions have a separate additive migration.
-- Executor assignments in the browser are saved in localStorage, not in the show database.
+- Executor assignments, page selection and sequence fader positions are saved in browser localStorage, not in the show database.
 
 ## Findings by severity
 
@@ -31,7 +31,7 @@ The strongest architectural choice is the attribute ownership model. It gives th
 ### High — playback and show reliability
 
 3. **Playback ownership is not yet fully executor-scoped.** Sequence owners are keyed by sequence ID, while the executor assignment is stored per browser. Assigning the same sequence to two executor slots does not create two independent playback instances. Scene recall still uses one shared owner (`playback:scene`), so multiple independent scene playbacks are not supported.
-4. **Executor configuration is not show-persistent.** Eight assignments are saved only in one browser profile. There are no server-side pages, executor IDs, shared layouts, Flash/Temp/Release actions, or a Sunday layout publish workflow.
+4. **Executor configuration is not show-persistent.** Eight assignments are saved only in one browser profile. There are four browser-local pages (32 slots) and momentary sequence FLASH, but no server-side executor IDs/layouts, Temp/Release, crossfade, or Sunday layout publish workflow.
 5. **Playback fader state is not persistent across server restart.** The sequence level introduced in this pass is held in the in-memory layer store. The fader defaults to full after a server restart.
 6. **Cue timing is incomplete.** Cue-level fade exists, but per-attribute timing, delay, follow/wait, cue parts, loops, tracking disable, and restart recovery are not complete.
 7. **Show import spans separate persistence operations.** The main show replacement is transactional, but grid-position replacement is performed afterward. A failure during grid save could leave imported show data and grid layout out of sync. This needs one transaction boundary or a staged import/rollback.
@@ -56,7 +56,7 @@ The strongest architectural choice is the attribute ownership model. It gives th
 - Added unit coverage for independent owner levels and level reset semantics.
 - Added a persistent SQLite preset pool with family validation, CRUD endpoints, cross-fixture attribute matching, a dedicated Presets workspace, and optional backward-compatible show-file export/import.
 
-This is the first slice of a proper executor model, not the finished executor system. It currently gives one fader per sequence owner, not one independent instance per executor slot. Scene executors do not yet have faders. The fader scales dimmer/intensity, or RGB emitter channels only on fixtures without a dedicated intensity channel; it deliberately does not scale pan, tilt, shutter, or control attributes.
+This is the first slice of a proper executor model, not the finished executor system. It currently gives one fader per sequence owner, not one independent instance per executor slot; the UI prevents assigning the same sequence twice. Scene executors do not yet have faders. Sequence fader values are kept in browser preferences and reapplied to the in-memory backend on assignment/load. The fader scales dimmer/intensity, or RGB emitter channels only on fixtures without a dedicated intensity channel; it deliberately does not scale pan, tilt, shutter, or control attributes. Momentary FLASH has a separate owner layer and serialized press/release requests.
 
 ## Required next implementation order
 
