@@ -1,0 +1,262 @@
+mod model;
+mod store;
+mod engine;
+
+use axum::{
+    extract::{Path, State, ws::{Message, WebSocket, WebSocketUpgrade}},
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::{get, post, put},
+    Json, Router,
+};
+use futures_util::{SinkExt, StreamExt};
+use model::*;
+use sqlx::SqlitePool;
+use std::{collections::HashMap, net::SocketAddr, sync::Arc, time::Duration};
+use tokio::sync::{broadcast, RwLock};
+use tower_http::{cors::CorsLayer, trace::TraceLayer};
+use tracing::{error, info};
+use uuid::Uuid;
+
+#[derive(Clone)]
+struct AppState {
+    pool: SqlitePool,
+    engine: Arc<RwLock<EngineState>>,
+    events: broadcast::Sender<String>,
+}
+
+#[derive(Clone, Default)]
+struct EngineState {
+    fixtures: HashMap<String, Fixture>,
+    blackout: bool,
+    master: f32,
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "church_dmx_server=info,tower_http=info".into()))
+        .init();
+
+    let database_url = std::env::var("DATABASE_URL")
+        .unwrap_or_else(|_| "sqlite://data/church-dmx.sqlite?mode=rwc".into());
+    std::fs::create_dir_all("data")?;
+    let pool = store::connect(&database_url).await?;
+    store::initialize(&pool).await?;
+
+    let fixtures = store::load_fixtures(&pool).await?;
+    let engine = EngineState { fixtures: fixtures.into_iter().map(|f| (f.id.clone(), f)).collect(), blackout: false, master: 1.0 };
+    let (events, _) = broadcast::channel(128);
+    let state = AppState { pool, engine: Arc::new(RwLock::new(engine)), events };
+
+    let app = Router::new()
+        .route("/api/health", get(health))
+        .route("/api/fixtures", get(list_fixtures).post(create_fixture))
+        .route("/api/fixtures/{id}", put(update_fixture).delete(delete_fixture))
+        .route("/api/fixtures/{id}/channels/{index}", put(set_channel))
+        .route("/api/universes", get(list_universes))
+        .route("/api/scenes", get(list_scenes).post(record_scene))
+        .route("/api/scenes/{id}/recall", post(recall_scene))
+        .route("/api/master", put(set_master))
+        .route("/api/blackout", put(set_blackout))
+        .route("/ws", get(websocket))
+        .with_state(state)
+        .layer(CorsLayer::permissive())
+        .layer(TraceLayer::new_for_http());
+
+    // Loopback-only by default. LAN exposure must be an explicit, authenticated deployment decision.
+    let address: SocketAddr = std::env::var("BIND_ADDRESS")
+        .unwrap_or_else(|_| "127.0.0.1:8787".into()).parse()?;
+    let listener = tokio::net::TcpListener::bind(address).await?;
+    info!("Church DMX API listening on http://{}", listener.local_addr()?);
+    axum::serve(listener, app).await?;
+    Ok(())
+}
+
+async fn publish(state: &AppState, event: &str) {
+    let _ = state.events.send(event.to_owned());
+}
+
+async fn health(State(state): State<AppState>) -> Json<EngineStatus> {
+    let engine = state.engine.read().await;
+    let universes = engine.fixtures.values().map(|f| f.universe).collect::<std::collections::HashSet<_>>();
+    Json(EngineStatus {
+        status: "ok".into(), transport: "simulator".into(), blackout: engine.blackout,
+        master: engine.master, fixture_count: engine.fixtures.len(), universe_count: universes.len(),
+    })
+}
+
+async fn list_fixtures(State(state): State<AppState>) -> Json<Vec<Fixture>> {
+    let engine = state.engine.read().await;
+    let mut fixtures = engine.fixtures.values().cloned().collect::<Vec<_>>();
+    fixtures.sort_by(|a, b| a.universe.cmp(&b.universe).then(a.address.cmp(&b.address)));
+    Json(fixtures)
+}
+
+async fn create_fixture(State(state): State<AppState>, Json(input): Json<FixtureInput>) -> Result<Json<Fixture>, ApiError> {
+    let fixture = input.into_fixture(Uuid::new_v4().to_string())?;
+    {
+        let mut engine = state.engine.write().await;
+        validate_patch(&engine.fixtures, &fixture, None)?;
+        store::insert_fixture(&state.pool, &fixture).await.map_err(ApiError::internal)?;
+        engine.fixtures.insert(fixture.id.clone(), fixture.clone());
+    }
+    publish(&state, "fixtures.updated").await;
+    Ok(Json(fixture))
+}
+
+async fn update_fixture(State(state): State<AppState>, Path(id): Path<String>, Json(input): Json<FixtureInput>) -> Result<Json<Fixture>, ApiError> {
+    let fixture = input.into_fixture(id.clone())?;
+    {
+        let mut engine = state.engine.write().await;
+        if !engine.fixtures.contains_key(&id) { return Err(ApiError::not_found("Fixture not found")); }
+        validate_patch(&engine.fixtures, &fixture, Some(&id))?;
+        store::update_fixture(&state.pool, &fixture).await.map_err(ApiError::internal)?;
+        engine.fixtures.insert(id, fixture.clone());
+    }
+    publish(&state, "fixtures.updated").await;
+    Ok(Json(fixture))
+}
+
+async fn delete_fixture(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
+    {
+        let mut engine = state.engine.write().await;
+        if !engine.fixtures.contains_key(&id) { return Err(ApiError::not_found("Fixture not found")); }
+        store::delete_fixture(&state.pool, &id).await.map_err(ApiError::internal)?;
+        engine.fixtures.remove(&id);
+    }
+    publish(&state, "fixtures.updated").await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn set_channel(State(state): State<AppState>, Path((id, index)): Path<(String, usize)>, Json(input): Json<ChannelValueInput>) -> Result<Json<Fixture>, ApiError> {
+    let updated = {
+        let mut engine = state.engine.write().await;
+        let fixture = engine.fixtures.get_mut(&id).ok_or_else(|| ApiError::not_found("Fixture not found"))?;
+        let channel = fixture.channels.get_mut(index).ok_or_else(|| ApiError::bad_request("Channel index is outside this fixture"))?;
+        channel.value = input.value;
+        fixture.clone()
+    };
+    store::update_fixture(&state.pool, &updated).await.map_err(ApiError::internal)?;
+    publish(&state, "dmx.updated").await;
+    Ok(Json(updated))
+}
+
+async fn list_universes(State(state): State<AppState>) -> Json<Vec<UniverseSnapshot>> {
+    let engine = state.engine.read().await;
+    Json(engine::snapshots(&engine.fixtures, engine.master, engine.blackout))
+}
+
+async fn list_scenes(State(state): State<AppState>) -> Result<Json<Vec<SceneSummary>>, ApiError> {
+    Ok(Json(store::load_scene_summaries(&state.pool).await.map_err(ApiError::internal)?))
+}
+
+async fn record_scene(State(state): State<AppState>, Json(input): Json<RecordSceneInput>) -> Result<Json<SceneSummary>, ApiError> {
+    let name = input.name.trim();
+    if name.is_empty() || name.len() > 64 { return Err(ApiError::bad_request("Scene name must contain 1–64 characters")); }
+    let engine = state.engine.read().await;
+    if engine.fixtures.is_empty() { return Err(ApiError::bad_request("Patch at least one fixture before recording a scene")); }
+    let scene = SceneRecord {
+        id: Uuid::new_v4().to_string(),
+        name: name.to_owned(),
+        created_at: chrono::Utc::now().to_rfc3339(),
+        values: engine.fixtures.iter().map(|(id, fixture)| (id.clone(), fixture.channels.iter().map(|c| c.value).collect())).collect(),
+    };
+    drop(engine);
+    store::insert_scene(&state.pool, &scene).await.map_err(ApiError::internal)?;
+    publish(&state, "scenes.updated").await;
+    Ok(Json(SceneSummary { id: scene.id, name: scene.name, created_at: scene.created_at }))
+}
+
+async fn recall_scene(State(state): State<AppState>, Path(id): Path<String>, Json(input): Json<RecallSceneInput>) -> Result<StatusCode, ApiError> {
+    if !input.fade_seconds.is_finite() { return Err(ApiError::bad_request("Fade time must be a finite number")); }
+    let scene = store::load_scene(&state.pool, &id).await.map_err(ApiError::internal)?
+        .ok_or_else(|| ApiError::not_found("Scene not found"))?;
+    let duration = input.fade_seconds.clamp(0.0, 60.0);
+    let engine = state.engine.clone();
+    let events = state.events.clone();
+    let pool = state.pool.clone();
+    tokio::spawn(async move {
+        let starting = {
+            let state = engine.read().await;
+            state.fixtures.iter().map(|(id, f)| (id.clone(), f.channels.iter().map(|c| c.value).collect::<Vec<_>>())).collect::<HashMap<_, _>>()
+        };
+        let steps = if duration <= 0.0 { 1 } else { (duration * 30.0).ceil() as usize };
+        for step in 1..=steps {
+            let progress = step as f32 / steps as f32;
+            {
+                let mut state = engine.write().await;
+                for (fixture_id, target_values) in &scene.values {
+                    if let Some(fixture) = state.fixtures.get_mut(fixture_id) {
+                        let from = starting.get(fixture_id);
+                        for (index, channel) in fixture.channels.iter_mut().enumerate() {
+                            if let Some(target) = target_values.get(index) {
+                                let initial = from.and_then(|v| v.get(index)).copied().unwrap_or(channel.value) as f32;
+                                channel.value = (initial + (*target as f32 - initial) * progress).round() as u8;
+                            }
+                        }
+                    }
+                }
+            }
+            let _ = events.send("dmx.updated".into());
+            if step < steps { tokio::time::sleep(Duration::from_secs_f32(duration / steps as f32)).await; }
+        }
+        let final_fixtures = engine.read().await.fixtures.values().cloned().collect::<Vec<_>>();
+        for fixture in final_fixtures {
+            if let Err(error) = store::update_fixture(&pool, &fixture).await {
+                error!("could not persist recalled scene values: {}", error);
+            }
+        }
+        let _ = events.send("scene.recalled".into());
+    });
+    Ok(StatusCode::ACCEPTED)
+}
+
+async fn set_master(State(state): State<AppState>, Json(input): Json<MasterInput>) -> Result<Json<EngineStatus>, ApiError> {
+    if !input.master.is_finite() || !(0.0..=1.0).contains(&input.master) {
+        return Err(ApiError::bad_request("Master must be between 0 and 1"));
+    }
+    state.engine.write().await.master = input.master;
+    publish(&state, "dmx.updated").await;
+    Ok(health(State(state)).await)
+}
+
+async fn set_blackout(State(state): State<AppState>, Json(input): Json<BlackoutInput>) -> Json<EngineStatus> {
+    state.engine.write().await.blackout = input.enabled;
+    publish(&state, "dmx.updated").await;
+    health(State(state)).await
+}
+
+async fn websocket(State(state): State<AppState>, upgrade: WebSocketUpgrade) -> Response {
+    upgrade.on_upgrade(move |socket| websocket_session(socket, state))
+}
+
+async fn websocket_session(socket: WebSocket, state: AppState) {
+    let (mut sender, mut receiver) = socket.split();
+    let mut events = state.events.subscribe();
+    loop {
+        tokio::select! {
+            message = events.recv() => match message {
+                Ok(event) => if sender.send(Message::Text(event.into())).await.is_err() { break; },
+                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(_) => break,
+            },
+            incoming = receiver.next() => match incoming {
+                Some(Ok(Message::Close(_))) | None => break,
+                Some(Err(error)) => { error!("websocket error: {}", error); break; },
+                _ => {}
+            }
+        }
+    }
+}
+
+fn validate_patch(fixtures: &HashMap<String, Fixture>, candidate: &Fixture, exclude: Option<&str>) -> Result<(), ApiError> {
+    let end = candidate.address + candidate.channels.len() - 1;
+    for existing in fixtures.values().filter(|f| Some(f.id.as_str()) != exclude && f.universe == candidate.universe) {
+        let other_end = existing.address + existing.channels.len() - 1;
+        if candidate.address <= other_end && existing.address <= end {
+            return Err(ApiError::bad_request(format!("DMX address conflict with {}", existing.name)));
+        }
+    }
+    Ok(())
+}

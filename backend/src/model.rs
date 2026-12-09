@@ -1,0 +1,89 @@
+use serde::{Deserialize, Serialize};
+use axum::{http::StatusCode, response::{IntoResponse, Response}};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FixtureChannel {
+    pub name: String,
+    pub attribute: String,
+    pub value: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Fixture {
+    pub id: String,
+    pub name: String,
+    pub universe: u16,
+    pub address: usize,
+    pub channels: Vec<FixtureChannel>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct FixtureInput {
+    pub name: String,
+    pub universe: u16,
+    pub address: usize,
+    pub channels: Vec<FixtureChannel>,
+}
+
+impl FixtureInput {
+    pub fn into_fixture(self, id: String) -> Result<Fixture, ApiError> {
+        let name = self.name.trim();
+        if name.is_empty() || name.len() > 80 { return Err(ApiError::bad_request("Fixture name must contain 1–80 characters")); }
+        if self.universe == 0 { return Err(ApiError::bad_request("Universe numbers start at 1")); }
+        if self.address == 0 || self.address > 512 { return Err(ApiError::bad_request("DMX start address must be between 1 and 512")); }
+        if self.channels.is_empty() || self.channels.len() > 512 { return Err(ApiError::bad_request("A fixture must have between 1 and 512 channels")); }
+        if self.address + self.channels.len() - 1 > 512 { return Err(ApiError::bad_request("Fixture extends beyond DMX channel 512")); }
+        for channel in &self.channels {
+            if channel.name.trim().is_empty() { return Err(ApiError::bad_request("Channel names cannot be empty")); }
+            if !matches!(channel.attribute.as_str(), "dimmer"|"red"|"green"|"blue"|"white"|"pan"|"tilt"|"shutter"|"other") {
+                return Err(ApiError::bad_request(format!("Unsupported channel attribute: {}", channel.attribute)));
+            }
+        }
+        Ok(Fixture { id, name: name.to_owned(), universe: self.universe, address: self.address, channels: self.channels })
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct SceneSummary { pub id: String, pub name: String, pub created_at: String }
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SceneRecord {
+    pub id: String,
+    pub name: String,
+    pub created_at: String,
+    pub values: std::collections::HashMap<String, Vec<u8>>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RecordSceneInput { pub name: String }
+#[derive(Debug, Deserialize)]
+pub struct RecallSceneInput { #[serde(default)] pub fade_seconds: f32 }
+#[derive(Debug, Deserialize)]
+pub struct ChannelValueInput { pub value: u8 }
+#[derive(Debug, Deserialize)]
+pub struct MasterInput { pub master: f32 }
+#[derive(Debug, Deserialize)]
+pub struct BlackoutInput { pub enabled: bool }
+
+#[derive(Debug, Serialize)]
+pub struct EngineStatus {
+    pub status: String,
+    pub transport: String,
+    pub blackout: bool,
+    pub master: f32,
+    pub fixture_count: usize,
+    pub universe_count: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct UniverseSnapshot { pub universe: u16, pub values: Vec<u8> }
+
+pub struct ApiError { pub status: StatusCode, pub message: String }
+impl ApiError {
+    pub fn bad_request(message: impl Into<String>) -> Self { Self { status: StatusCode::BAD_REQUEST, message: message.into() } }
+    pub fn not_found(message: impl Into<String>) -> Self { Self { status: StatusCode::NOT_FOUND, message: message.into() } }
+    pub fn internal(error: impl std::fmt::Display) -> Self { Self { status: StatusCode::INTERNAL_SERVER_ERROR, message: error.to_string() } }
+}
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response { (self.status, self.message).into_response() }
+}
