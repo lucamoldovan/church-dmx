@@ -201,6 +201,11 @@ pub async fn delete_fixture(pool: &SqlitePool, id: &str) -> anyhow::Result<()> {
                 .bind(serde_json::to_string(&values)?).bind(cue_id).execute(&mut *tx).await?;
         }
     }
+    let grid_table_exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='fixture_grid_positions'")
+        .fetch_one(&mut *tx).await?;
+    if grid_table_exists > 0 {
+        sqlx::query("DELETE FROM fixture_grid_positions WHERE fixture_id=?").bind(id).execute(&mut *tx).await?;
+    }
     sqlx::query("DELETE FROM fixtures WHERE id=?").bind(id).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
