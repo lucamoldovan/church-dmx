@@ -25,6 +25,8 @@ export interface Scene {
 export interface EngineStatus {
   status: "ok" | "degraded";
   transport: string;
+  output_state: string;
+  frame_count: number;
   blackout: boolean;
   master: number;
   fixture_count: number;
