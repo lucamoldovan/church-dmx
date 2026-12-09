@@ -493,6 +493,9 @@ mod tests {
         assert_eq!(show_table, 1);
         assert_eq!(group_table, 1);
         assert_eq!(preset_table, 1);
+        let delay_column: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pragma_table_info('cues') WHERE name='delay_seconds'")
+            .fetch_one(&pool).await.unwrap();
+        assert_eq!(delay_column, 1);
     }
 
     #[tokio::test]
