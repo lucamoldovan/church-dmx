@@ -2,44 +2,26 @@
 
 A local-first, browser-operated DMX lighting controller for church production.
 
-## Current implementation
+## Implemented
 
-The first working slice currently provides:
+- React + TypeScript lighting desk
+- Rust + Axum engine and SQLite persistence
+- Editable fixture patch editor: name, universe, start address, channel count, channel names and channel attributes
+- Starter fixture personalities: RGB, RGBW-style PAR, single dimmer and basic moving head
+- DMX address validation and overlap detection per universe
+- Multiple universes and a 512-slot-per-universe live monitor
+- Per-channel live faders, grand master and software blackout
+- Scene recording, timed recall and scene deletion
+- Continuous channel fades for dimmer, RGBW, pan and tilt; discrete channels switch at the end of the fade
+- Patch export/import as versioned JSON
+- REST API and WebSocket event stream
+- Loopback-only API binding by default; request body limit and no permissive CORS
 
-- React + TypeScript control desk
-- Rust + Axum API
-- SQLite persistence for fixture definitions and recorded scenes
-- Fixture creation with 1-based DMX patch validation and overlap detection
-- Per-channel live control
-- 512-slot-per-universe output buffer in simulator mode
-- Grand master and software blackout
-- Scene recording, recall and timed fades
-- REST endpoints and a WebSocket event stream
-- Loopback-only binding by default
+## Important hardware status
 
-**Important:** this is currently a simulator-backed prototype. It does not yet transmit DMX over USB, Art-Net or sACN. No physical output is enabled until the USB adapter model is identified and its driver is implemented and tested.
+**The current output transport is still the simulator.** The app does not yet transmit DMX over USB, Art-Net or sACN. Do not treat the interface as a live lighting console until a real output driver has been implemented and tested with the exact interface model.
 
-## Planned V1 scope
-
-- Fixture profiles and editable channel personalities
-- Multi-universe patching and monitoring
-- USB DMX output for the confirmed adapter
-- Art-Net and sACN output
-- Groups and basic playback slots
-- Scene editing, transitions and show import/export
-- Local backups and diagnostics
-
-The first release deliberately excludes visualizers and effects generators.
-
-## Architecture
-
-- **Frontend:** React, TypeScript, Vite
-- **Backend:** Rust, Tokio, Axum
-- **Storage:** SQLite via SQLx
-- **Control API:** REST + WebSocket
-- **Output:** simulator now; hardware transports added behind a backend interface
-
-The backend owns the lighting state and output buffer. Browser clients are control surfaces; they never transmit DMX directly.
+USB-DMX adapters do not share one universal protocol. ENTTEC Open DMX USB and DMX USB Pro use different output mechanisms. The USB Pro uses its documented serial packet protocol; Open DMX USB output timing is handled differently. Identify the exact model before selecting or enabling a driver.
 
 ## Development
 
@@ -61,12 +43,22 @@ npm run dev
 
 Open `http://127.0.0.1:5173`. The API listens at `http://127.0.0.1:8787`.
 
-The backend binds to loopback by default. Do not expose it to a LAN until authentication, authorization and deployment hardening are implemented.
+The backend binds to loopback by default. Do not set `BIND_ADDRESS=0.0.0.0` or expose it to a LAN until authentication, authorization and deployment hardening are implemented.
 
-## Hardware note
+## Patch import/export
 
-USB-to-DMX adapters do not share one universal protocol. The exact manufacturer and model (and ideally chipset) must be confirmed before selecting a driver. The simulator is the only enabled output transport at this stage.
+Use **Export patch** to save fixture definitions and channel values as a JSON file. **Import patch** adds those fixtures to the current patch. Existing fixtures are not replaced; conflicting addresses are rejected by the backend.
+
+## Not yet implemented
+
+- USB DMX output (requires exact adapter identification and testing)
+- Art-Net and sACN output
+- Fixture group management
+- Dedicated playback executor / cue stacks
+- Full show-file import/export including scene contents
+- Backup/restore UI and deeper hardware diagnostics
+- Visualizer and effects generator (intentionally out of scope for now)
 
 ## Safety
 
-Test with the simulator first. Confirm fixture personalities, addresses, DMX output behavior and blackout behavior before connecting fixtures to a live service. Software blackout is an output override, not a substitute for safe electrical isolation or a physical emergency procedure.
+Test with simulator mode first. Verify fixture personalities, addresses and output behavior before connecting fixtures to a live service. Software blackout is an output override, not a substitute for safe electrical isolation or a physical emergency procedure.

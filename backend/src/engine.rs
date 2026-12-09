@@ -57,3 +57,30 @@ mod tests {
         assert_eq!(values[11], 180);
     }
 }
+
+pub fn transition_channel(attribute: &str, from: u8, to: u8, progress: f32, final_step: bool) -> u8 {
+    let continuous = matches!(attribute, "dimmer" | "red" | "green" | "blue" | "white" | "pan" | "tilt");
+    if continuous {
+        (from as f32 + (to as f32 - from as f32) * progress.clamp(0.0, 1.0)).round() as u8
+    } else if final_step {
+        to
+    } else {
+        from
+    }
+}
+
+#[cfg(test)]
+mod transition_tests {
+    use super::transition_channel;
+
+    #[test]
+    fn dimmer_interpolates_during_a_fade() {
+        assert_eq!(transition_channel("dimmer", 0, 200, 0.5, false), 100);
+    }
+
+    #[test]
+    fn discrete_shutter_does_not_pass_through_undefined_values() {
+        assert_eq!(transition_channel("shutter", 0, 255, 0.5, false), 0);
+        assert_eq!(transition_channel("shutter", 0, 255, 1.0, true), 255);
+    }
+}

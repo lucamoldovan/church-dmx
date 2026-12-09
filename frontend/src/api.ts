@@ -1,8 +1,8 @@
-import type { EngineStatus, Fixture, FixtureChannel, Scene } from "./types";
+import type { EngineStatus, Fixture, Scene, UniverseSnapshot } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
-  headers.set("Content-Type", "application/json");
+  if (init?.body) headers.set("Content-Type", "application/json");
   const response = await fetch(path, { ...init, headers });
   if (!response.ok) {
     const message = await response.text();
@@ -15,21 +15,24 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   status: () => request<EngineStatus>("/api/health"),
   fixtures: () => request<Fixture[]>("/api/fixtures"),
+  universes: () => request<UniverseSnapshot[]>("/api/universes"),
   createFixture: (input: Omit<Fixture, "id">) =>
     request<Fixture>("/api/fixtures", { method: "POST", body: JSON.stringify(input) }),
   updateFixture: (id: string, input: Omit<Fixture, "id">) =>
-    request<Fixture>(`/api/fixtures/${id}`, { method: "PUT", body: JSON.stringify(input) }),
+    request<Fixture>(`/api/fixtures/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(input) }),
   deleteFixture: (id: string) =>
-    request<void>(`/api/fixtures/${id}`, { method: "DELETE" }),
+    request<void>(`/api/fixtures/${encodeURIComponent(id)}`, { method: "DELETE" }),
   setChannel: (id: string, index: number, value: number) =>
-    request<Fixture>(`/api/fixtures/${id}/channels/${index}`, {
+    request<Fixture>(`/api/fixtures/${encodeURIComponent(id)}/channels/${index}`, {
       method: "PUT", body: JSON.stringify({ value })
     }),
   scenes: () => request<Scene[]>("/api/scenes"),
   recordScene: (name: string) =>
     request<Scene>("/api/scenes", { method: "POST", body: JSON.stringify({ name }) }),
+  deleteScene: (id: string) =>
+    request<void>(`/api/scenes/${encodeURIComponent(id)}`, { method: "DELETE" }),
   recallScene: (id: string, fade_seconds: number) =>
-    request<void>(`/api/scenes/${id}/recall`, {
+    request<void>(`/api/scenes/${encodeURIComponent(id)}/recall`, {
       method: "POST", body: JSON.stringify({ fade_seconds })
     }),
   setMaster: (master: number) =>
@@ -37,5 +40,3 @@ export const api = {
   blackout: (enabled: boolean) =>
     request<EngineStatus>("/api/blackout", { method: "PUT", body: JSON.stringify({ enabled }) })
 };
-
-export type { FixtureChannel };

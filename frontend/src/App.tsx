@@ -1,47 +1,93 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Activity, AlertTriangle, AudioLines, CircleHelp, Lightbulb, Plus,
-  Power, Radio, RefreshCw, Save, SlidersHorizontal, Trash2, Zap
+  Activity, AlertTriangle, AudioLines, CircleHelp, Download, Lightbulb, Plus,
+  Power, Radio, RefreshCw, Save, SlidersHorizontal, Trash2, Upload, Zap, X
 } from "lucide-react";
 import { api } from "./api";
-import type { EngineStatus, Fixture, FixtureChannel, Scene } from "./types";
+import type { EngineStatus, Fixture, FixtureChannel, Scene, UniverseSnapshot } from "./types";
 
-const emptyChannel = (index: number): FixtureChannel => ({
-  name: ["Dimmer", "Red", "Green", "Blue"][index] ?? `Channel ${index + 1}`,
-  attribute: (["dimmer", "red", "green", "blue"][index] ?? "other") as FixtureChannel["attribute"],
-  value: 0
-});
+type ChannelAttribute = FixtureChannel["attribute"];
+type FixtureDraft = Omit<Fixture, "id"> & { id?: string };
+
+const attributes: { value: ChannelAttribute; label: string }[] = [
+  { value: "dimmer", label: "Dimmer / Intensity" },
+  { value: "red", label: "Red" }, { value: "green", label: "Green" },
+  { value: "blue", label: "Blue" }, { value: "white", label: "White" },
+  { value: "pan", label: "Pan" }, { value: "tilt", label: "Tilt" },
+  { value: "shutter", label: "Shutter / Strobe" }, { value: "other", label: "Other / Discrete" }
+];
+
+const profiles: { name: string; channels: FixtureChannel[] }[] = [
+  { name: "LED PAR · Dimmer + RGB (4ch)", channels: [
+    { name: "Dimmer", attribute: "dimmer", value: 0 },
+    { name: "Red", attribute: "red", value: 0 },
+    { name: "Green", attribute: "green", value: 0 },
+    { name: "Blue", attribute: "blue", value: 0 }
+  ]},
+  { name: "LED PAR · RGBW (5ch)", channels: [
+    { name: "Dimmer", attribute: "dimmer", value: 0 },
+    { name: "Red", attribute: "red", value: 0 },
+    { name: "Green", attribute: "green", value: 0 },
+    { name: "Blue", attribute: "blue", value: 0 },
+    { name: "White", attribute: "white", value: 0 }
+  ]},
+  { name: "LED PAR · RGB (3ch)", channels: [
+    { name: "Red", attribute: "red", value: 0 },
+    { name: "Green", attribute: "green", value: 0 },
+    { name: "Blue", attribute: "blue", value: 0 }
+  ]},
+  { name: "Single dimmer (1ch)", channels: [
+    { name: "Dimmer", attribute: "dimmer", value: 0 }
+  ]},
+  { name: "Moving head · basic (8ch)", channels: [
+    { name: "Pan", attribute: "pan", value: 0 },
+    { name: "Tilt", attribute: "tilt", value: 0 },
+    { name: "Red", attribute: "red", value: 0 },
+    { name: "Green", attribute: "green", value: 0 },
+    { name: "Blue", attribute: "blue", value: 0 },
+    { name: "Shutter", attribute: "shutter", value: 0 },
+    { name: "Dimmer", attribute: "dimmer", value: 0 },
+    { name: "Control", attribute: "other", value: 0 }
+  ]}
+];
+
+function blankDraft(count: number): FixtureDraft {
+  return { name: `LED PAR ${count + 1}`, universe: 1, address: 1, channels: profiles[0].channels.map(c => ({ ...c })) };
+}
 
 function App() {
   const [status, setStatus] = useState<EngineStatus | null>(null);
   const [fixtures, setFixtures] = useState<Fixture[]>([]);
   const [scenes, setScenes] = useState<Scene[]>([]);
-  const [selectedId, setSelectedId] = useState<string>("");
+  const [universes, setUniverses] = useState<UniverseSnapshot[]>([]);
+  const [selectedId, setSelectedId] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sceneName, setSceneName] = useState("");
   const [fade, setFade] = useState(2);
   const [master, setMaster] = useState(100);
+  const [editor, setEditor] = useState<FixtureDraft | null>(null);
+  const [profileName, setProfileName] = useState(profiles[0].name);
+  const [activeTab, setActiveTab] = useState<"fixtures" | "universes">("fixtures");
 
   const selected = useMemo(() => fixtures.find(f => f.id === selectedId) ?? fixtures[0], [fixtures, selectedId]);
 
   const refresh = useCallback(async () => {
     try {
-      const [nextStatus, nextFixtures, nextScenes] = await Promise.all([
-        api.status(), api.fixtures(), api.scenes()
+      const [nextStatus, nextFixtures, nextScenes, nextUniverses] = await Promise.all([
+        api.status(), api.fixtures(), api.scenes(), api.universes()
       ]);
       setStatus(nextStatus);
       setFixtures(nextFixtures);
       setScenes(nextScenes);
+      setUniverses(nextUniverses);
       setMaster(Math.round(nextStatus.master * 100));
       setSelectedId(current => nextFixtures.some(f => f.id === current) ? current : (nextFixtures[0]?.id ?? ""));
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not reach the lighting engine.");
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   }, []);
 
   useEffect(() => {
@@ -51,54 +97,91 @@ function App() {
   }, [refresh]);
 
   async function run(action: () => Promise<unknown>) {
-    setBusy(true);
-    setError("");
+    setBusy(true); setError("");
     try { await action(); await refresh(); }
     catch (e) { setError(e instanceof Error ? e.message : "The operation failed."); }
     finally { setBusy(false); }
   }
 
-  async function addFixture() {
-    const count = fixtures.length;
-    const input = {
-      name: `LED PAR ${count + 1}`,
-      universe: 1,
-      address: Math.min(1 + count * 4, 509),
-      channels: [0, 1, 2, 3].map(emptyChannel)
-    };
+  function startNewFixture() {
+    const draft = blankDraft(fixtures.length);
+    const used = fixtures.filter(f => f.universe === 1).map(f => f.address + f.channels.length);
+    draft.address = used.length ? Math.min(Math.max(...used), 512) : 1;
+    setProfileName(profiles[0].name);
+    setEditor(draft);
+  }
+
+  function applyProfile(name: string) {
+    const profile = profiles.find(p => p.name === name);
+    if (!profile || !editor) return;
+    setProfileName(name);
+    setEditor({ ...editor, channels: profile.channels.map(c => ({ ...c })) });
+  }
+
+  function updateDraft<K extends keyof FixtureDraft>(key: K, value: FixtureDraft[K]) {
+    setEditor(current => current ? { ...current, [key]: value } : current);
+  }
+
+  function updateDraftChannel(index: number, patch: Partial<FixtureChannel>) {
+    setEditor(current => current ? {
+      ...current,
+      channels: current.channels.map((channel, i) => i === index ? { ...channel, ...patch } : channel)
+    } : current);
+  }
+
+  async function saveFixture() {
+    if (!editor) return;
     await run(async () => {
-      const created = await api.createFixture(input);
-      setSelectedId(created.id);
+      const payload = { name: editor.name, universe: Number(editor.universe), address: Number(editor.address), channels: editor.channels };
+      const saved = editor.id ? await api.updateFixture(editor.id, payload) : await api.createFixture(payload);
+      setSelectedId(saved.id);
+      setEditor(null);
     });
   }
 
   async function updateChannel(fixture: Fixture, index: number, value: number) {
     setFixtures(current => current.map(item => item.id === fixture.id
-      ? { ...item, channels: item.channels.map((channel, i) => i === index ? { ...channel, value } : channel) }
-      : item));
-    try {
-      await api.setChannel(fixture.id, index, value);
-      setError("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not update channel.");
-      void refresh();
-    }
+      ? { ...item, channels: item.channels.map((channel, i) => i === index ? { ...channel, value } : channel) } : item));
+    try { await api.setChannel(fixture.id, index, value); setError(""); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not update channel."); void refresh(); }
   }
 
   async function recordScene() {
     if (!sceneName.trim()) return;
-    await run(async () => {
-      await api.recordScene(sceneName.trim());
-      setSceneName("");
-    });
+    await run(async () => { await api.recordScene(sceneName.trim()); setSceneName(""); });
   }
 
   async function changeMaster(value: number) {
     setMaster(value);
+    try { const next = await api.setMaster(value / 100); setStatus(next); }
+    catch (e) { setError(e instanceof Error ? e.message : "Master update failed."); }
+  }
+
+  function exportPatch() {
+    const payload = { format: "church-dmx-patch", version: 1, exported_at: new Date().toISOString(), fixtures };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url; anchor.download = "church-dmx-patch.json"; anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function importPatch(file?: File) {
+    if (!file) return;
     try {
-      const next = await api.setMaster(value / 100);
-      setStatus(next);
-    } catch (e) { setError(e instanceof Error ? e.message : "Master update failed."); }
+      const parsed = JSON.parse(await file.text()) as { format?: string; version?: number; fixtures?: Fixture[] };
+      if (parsed.format !== "church-dmx-patch" || parsed.version !== 1 || !Array.isArray(parsed.fixtures)) {
+        throw new Error("This is not a supported Church DMX patch file.");
+      }
+      await run(async () => {
+        for (const fixture of parsed.fixtures!) {
+          await api.createFixture({
+            name: fixture.name, universe: fixture.universe, address: fixture.address,
+            channels: fixture.channels.map(c => ({ name: c.name, attribute: c.attribute, value: c.value }))
+          });
+        }
+      });
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not import patch."); }
   }
 
   return (
@@ -109,7 +192,8 @@ function App() {
         <button className="nav-item active"><SlidersHorizontal size={17}/> Live control</button>
         <button className="nav-item" onClick={() => document.getElementById("fixture-panel")?.scrollIntoView({ behavior: "smooth" })}><Lightbulb size={17}/> Fixtures & patch</button>
         <button className="nav-item" onClick={() => document.getElementById("scenes-panel")?.scrollIntoView({ behavior: "smooth" })}><Zap size={17}/> Scenes</button>
-        <div className="sidebar-bottom"><div className="transport-chip"><span className="live-dot"/><span>SIMULATOR OUTPUT</span></div><p>Hardware output is disabled until your USB interface is identified.</p></div>
+        <button className="nav-item" onClick={() => setActiveTab("universes")}><Radio size={17}/> DMX monitor</button>
+        <div className="sidebar-bottom"><div className="transport-chip"><span className="live-dot"/><span>SIMULATOR OUTPUT</span></div><p>Physical output is disabled until your USB interface is identified and tested.</p></div>
       </aside>
 
       <section className="workspace">
@@ -120,12 +204,11 @@ function App() {
             <button className="icon-button" title="Refresh status" onClick={() => void refresh()}><RefreshCw size={17}/></button>
           </div>
         </header>
-
         {error && <div className="error-banner"><AlertTriangle size={17}/><span>{error}</span><button onClick={() => setError("")}>Dismiss</button></div>}
 
         <div className="content">
           <section className="hero-panel">
-            <div className="hero-copy"><div className="eyebrow">OUTPUT STATUS</div><h2>{status ? "Your lighting engine is ready." : "Waiting for lighting engine"}</h2><p>{status ? "Control fixtures, record lighting looks and recall scenes from this desk." : "Start the Rust backend to connect this control surface."}</p></div>
+            <div className="hero-copy"><div className="eyebrow">OUTPUT STATUS</div><h2>{status ? "Your lighting engine is ready." : "Waiting for lighting engine"}</h2><p>{status ? "Patch fixtures, control channels, record lighting looks and recall scenes." : "Start the Rust backend to connect this control surface."}</p></div>
             <div className="hero-icon"><Radio size={34}/><span className="pulse-ring"/></div>
             <div className="hero-stats">
               <div><span>FIXTURES</span><strong>{status?.fixture_count ?? "—"}</strong></div>
@@ -146,12 +229,34 @@ function App() {
           </section>
 
           <section className="panel" id="fixture-panel">
-            <div className="panel-header"><div><span className="eyebrow">PATCH & CONTROL</span><h3>Fixtures</h3></div><button className="primary-button" disabled={busy} onClick={() => void addFixture()}><Plus size={16}/> Add fixture</button></div>
-            {loading ? <div className="empty-state">Loading fixtures…</div> : fixtures.length === 0 ? <div className="empty-state"><Lightbulb size={25}/><strong>No fixtures patched yet</strong><span>Add a fixture to begin testing in simulator mode.</span></div> : (
+            <div className="panel-header">
+              <div><span className="eyebrow">PATCH & CONTROL</span><h3>Fixtures</h3></div>
+              <div className="header-actions">
+                <button className="secondary-button" onClick={exportPatch} disabled={!fixtures.length}><Download size={15}/> Export patch</button>
+                <label className="secondary-button file-button"><Upload size={15}/> Import patch<input type="file" accept="application/json,.json" onChange={e => { void importPatch(e.target.files?.[0]); e.currentTarget.value = ""; }}/></label>
+                <button className="primary-button" disabled={busy} onClick={startNewFixture}><Plus size={16}/> Add fixture</button>
+              </div>
+            </div>
+            <div className="tab-row">
+              <button className={activeTab === "fixtures" ? "tab active" : "tab"} onClick={() => setActiveTab("fixtures")}>Fixture control</button>
+              <button className={activeTab === "universes" ? "tab active" : "tab"} onClick={() => setActiveTab("universes")}>Universe monitor ({universes.length})</button>
+            </div>
+            {activeTab === "universes" ? (
+              <div className="universe-monitor">
+                {universes.length === 0 ? <div className="empty-state compact">No patched universes yet.</div> : universes.map(universe => (
+                  <div className="universe-card" key={universe.universe}>
+                    <div className="universe-title"><strong>Universe {universe.universe}</strong><span>512 DMX slots</span></div>
+                    <div className="slot-grid">{universe.values.map((value, i) => <div key={i} className={value ? "slot filled" : "slot"} title={`Channel ${i + 1}: ${value}`}><small>{i + 1}</small><b>{value}</b></div>)}</div>
+                  </div>
+                ))}
+              </div>
+            ) : loading ? <div className="empty-state">Loading fixtures…</div> : fixtures.length === 0 ? (
+              <div className="empty-state"><Lightbulb size={25}/><strong>No fixtures patched yet</strong><span>Add a fixture to begin testing in simulator mode.</span></div>
+            ) : (
               <div className="fixture-layout">
                 <div className="fixture-list">{fixtures.map(fixture => <button key={fixture.id} className={selected?.id === fixture.id ? "fixture-item selected" : "fixture-item"} onClick={() => setSelectedId(fixture.id)}><span className="fixture-avatar"><Lightbulb size={17}/></span><span className="fixture-meta"><strong>{fixture.name}</strong><small>U{fixture.universe} · Address {fixture.address} · {fixture.channels.length} ch</small></span></button>)}</div>
                 {selected && <div className="fixture-editor">
-                  <div className="fixture-title"><div><h4>{selected.name}</h4><span>Universe {selected.universe} · Start address {selected.address}</span></div><button className="icon-button danger" title="Delete fixture" onClick={() => void run(() => api.deleteFixture(selected.id))}><Trash2 size={16}/></button></div>
+                  <div className="fixture-title"><div><h4>{selected.name}</h4><span>Universe {selected.universe} · Start address {selected.address}</span></div><div className="header-actions"><button className="secondary-button compact-button" onClick={() => { setEditor({ ...selected, channels: selected.channels.map(c => ({ ...c })) }); setProfileName("Custom"); }}><SlidersHorizontal size={14}/> Edit profile</button><button className="icon-button danger" title="Delete fixture" onClick={() => { if (window.confirm(`Delete ${selected.name}?`)) void run(() => api.deleteFixture(selected.id)); }}><Trash2 size={16}/></button></div></div>
                   {selected.channels.map((channel, index) => <div className="channel-control" key={index}><div className="channel-top"><span>{String(index + 1).padStart(2, "0")} · {channel.name}</span><strong>{channel.value}</strong></div><input aria-label={channel.name} type="range" min="0" max="255" value={channel.value} onChange={e => void updateChannel(selected, index, Number(e.target.value))}/><div className="range-labels"><span>0</span><span>255</span></div></div>)}
                 </div>}
               </div>
@@ -159,14 +264,39 @@ function App() {
           </section>
 
           <section className="panel" id="scenes-panel">
-            <div className="panel-header"><div><span className="eyebrow">RECALLABLE LOOKS</span><h3>Scenes</h3></div><div className="fade-control"><label htmlFor="fade">Fade</label><input id="fade" type="number" min="0" max="60" step="0.5" value={fade} onChange={e => setFade(Math.max(0, Math.min(60, Number(e.target.value))))}/><span>sec</span></div></div>
+            <div className="panel-header"><div><span className="eyebrow">RECALLABLE LOOKS</span><h3>Scenes / playback</h3></div><div className="fade-control"><label htmlFor="fade">Fade</label><input id="fade" type="number" min="0" max="60" step="0.5" value={fade} onChange={e => setFade(Math.max(0, Math.min(60, Number(e.target.value))))}/><span>sec</span></div></div>
             <div className="record-row"><input value={sceneName} onChange={e => setSceneName(e.target.value)} placeholder="Name this lighting look…" maxLength={64}/><button className="primary-button" disabled={busy || !sceneName.trim() || fixtures.length === 0} onClick={() => void recordScene()}><Save size={16}/> Record scene</button></div>
-            {scenes.length === 0 ? <div className="empty-state compact">No scenes recorded. Set your fixture values and save your first look.</div> : <div className="scene-grid">{scenes.map(scene => <div className="scene-card" key={scene.id}><div className="scene-symbol"><Zap size={18}/></div><div className="scene-info"><strong>{scene.name}</strong><small>{new Date(scene.created_at).toLocaleString()}</small></div><button className="recall-button" disabled={busy} onClick={() => void run(() => api.recallScene(scene.id, fade))}>GO <span>→</span></button></div>)}</div>}
+            {scenes.length === 0 ? <div className="empty-state compact">No scenes recorded. Set your fixture values and save your first look.</div> : <div className="scene-grid">{scenes.map(scene => <div className="scene-card" key={scene.id}><div className="scene-symbol"><Zap size={18}/></div><div className="scene-info"><strong>{scene.name}</strong><small>{new Date(scene.created_at).toLocaleString()}</small></div><button className="recall-button" disabled={busy} onClick={() => void run(() => api.recallScene(scene.id, fade))}>GO <span>→</span></button><button className="icon-button danger" title="Delete scene" onClick={() => { if (window.confirm(`Delete scene ${scene.name}?`)) void run(() => api.deleteScene(scene.id)); }}><Trash2 size={14}/></button></div>)}</div>}
           </section>
-
-          <footer className="footer-note"><Activity size={15}/><span>Local simulator mode · No physical DMX signal is being transmitted</span><span className="footer-spacer"/><CircleHelp size={15}/><span>V1 foundation</span></footer>
+          <footer className="footer-note"><Activity size={15}/><span>Local simulator mode · No physical DMX signal is being transmitted</span><span className="footer-spacer"/><CircleHelp size={15}/><span>Patch editor · Universe monitor</span></footer>
         </div>
       </section>
+
+      {editor && <div className="modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setEditor(null); }}>
+        <section className="fixture-modal" role="dialog" aria-modal="true" aria-labelledby="fixture-modal-title">
+          <header className="modal-header"><div><span className="eyebrow">FIXTURE PATCH EDITOR</span><h2 id="fixture-modal-title">{editor.id ? "Edit fixture" : "Add fixture"}</h2></div><button className="icon-button" onClick={() => setEditor(null)} aria-label="Close editor"><X size={18}/></button></header>
+          <div className="modal-body">
+            {!editor.id && <label className="field"><span>Start from profile</span><select value={profileName} onChange={e => applyProfile(e.target.value)}>{profiles.map(p => <option key={p.name}>{p.name}</option>)}</select></label>}
+            <div className="field-grid">
+              <label className="field"><span>Fixture name</span><input value={editor.name} maxLength={80} onChange={e => updateDraft("name", e.target.value)}/></label>
+              <label className="field"><span>Universe</span><input type="number" min="1" max="65535" step="1" value={editor.universe} onChange={e => updateDraft("universe", Number(e.target.value))}/></label>
+              <label className="field"><span>Start address</span><input type="number" min="1" max="512" step="1" value={editor.address} onChange={e => updateDraft("address", Number(e.target.value))}/></label>
+              <div className="field field-readonly"><span>Footprint</span><strong>{editor.channels.length} channels · Ends at {Number(editor.address) + editor.channels.length - 1}</strong></div>
+            </div>
+            <div className="channel-editor-heading"><div><strong>DMX channel personality</strong><small>Set a name and attribute for every slot.</small></div><button className="secondary-button" onClick={() => updateDraft("channels", [...editor.channels, { name: `Channel ${editor.channels.length + 1}`, attribute: "other", value: 0 }])} disabled={editor.channels.length >= 512}><Plus size={14}/> Add channel</button></div>
+            <div className="channel-table">
+              {editor.channels.map((channel, index) => <div className="channel-edit-row" key={index}>
+                <span className="channel-number">{String(index + 1).padStart(2, "0")}</span>
+                <input aria-label={`Channel ${index + 1} name`} value={channel.name} maxLength={40} onChange={e => updateDraftChannel(index, { name: e.target.value })}/>
+                <select aria-label={`Channel ${index + 1} attribute`} value={channel.attribute} onChange={e => updateDraftChannel(index, { attribute: e.target.value as ChannelAttribute })}>{attributes.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}</select>
+                <button className="icon-button danger" aria-label={`Remove channel ${index + 1}`} onClick={() => updateDraft("channels", editor.channels.filter((_, i) => i !== index))} disabled={editor.channels.length <= 1}><X size={15}/></button>
+              </div>)}
+            </div>
+            <p className="modal-hint">The address range must fit inside channel 512 and must not overlap another fixture in the same universe.</p>
+          </div>
+          <footer className="modal-footer"><button className="secondary-button" onClick={() => setEditor(null)}>Cancel</button><button className="primary-button" disabled={busy || !editor.name.trim() || !editor.channels.length || editor.channels.some(c => !c.name.trim()) || Number(editor.address) + editor.channels.length - 1 > 512 || Number(editor.address) < 1 || Number(editor.universe) < 1 || !Number.isInteger(Number(editor.address)) || !Number.isInteger(Number(editor.universe))} onClick={() => void saveFixture()}><Save size={15}/> Save fixture</button></footer>
+        </section>
+      </div>}
     </main>
   );
 }

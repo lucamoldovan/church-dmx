@@ -73,3 +73,8 @@ pub async fn load_scene(pool: &SqlitePool, id: &str) -> anyhow::Result<Option<Sc
         })
     }).transpose()
 }
+
+pub async fn delete_scene(pool: &SqlitePool, id: &str) -> anyhow::Result<bool> {
+    let result = sqlx::query("DELETE FROM scenes WHERE id=?").bind(id).execute(pool).await?;
+    Ok(result.rows_affected() > 0)
+}

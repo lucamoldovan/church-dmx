@@ -30,3 +30,8 @@ export interface EngineStatus {
   fixture_count: number;
   universe_count: number;
 }
+
+export interface UniverseSnapshot {
+  universe: number;
+  values: number[];
+}

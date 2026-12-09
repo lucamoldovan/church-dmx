@@ -260,3 +260,36 @@ fn validate_patch(fixtures: &HashMap<String, Fixture>, candidate: &Fixture, excl
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod patch_tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn fixture(id: &str, address: usize, channels: usize) -> Fixture {
+        Fixture {
+            id: id.into(), name: id.into(), universe: 1, address,
+            channels: (0..channels).map(|i| FixtureChannel {
+                name: format!("Channel {}", i + 1), attribute: "other".into(), value: 0
+            }).collect()
+        }
+    }
+
+    #[test]
+    fn rejects_overlapping_fixture_addresses_in_same_universe() {
+        let existing = fixture("existing", 10, 4);
+        let fixtures = HashMap::from([(existing.id.clone(), existing)]);
+        assert!(validate_patch(&fixtures, &fixture("candidate", 13, 2), None).is_err());
+    }
+
+    #[test]
+    fn allows_adjacent_fixture_addresses_and_same_addresses_in_other_universe() {
+        let existing = fixture("existing", 10, 4);
+        let fixtures = HashMap::from([(existing.id.clone(), existing)]);
+        assert!(validate_patch(&fixtures, &fixture("next", 14, 2), None).is_ok());
+        let mut other_universe = fixture("other", 10, 4);
+        other_universe.universe = 2;
+        let fixtures = HashMap::from([(other_universe.id.clone(), other_universe)]);
+        assert!(validate_patch(&fixtures, &fixture("candidate", 10, 4), None).is_ok());
+    }
+}
