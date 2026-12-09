@@ -158,12 +158,13 @@ pub async fn update_fixture(pool: &SqlitePool, fixture: &Fixture, previous: &Fix
         let raw: String = row.try_get("values_json")?;
         let mut values: std::collections::HashMap<String, std::collections::HashMap<String, u8>> =
             serde_json::from_str(&raw).context("invalid preset values JSON")?;
-        let remove_fixture = if let Some(attributes) = values.get_mut(&fixture.id) {
-            attributes.retain(|attribute, _| fixture.channels.iter().any(|channel| channel.attribute == *attribute));
-            attributes.is_empty()
-        } else { false };
-        if remove_fixture { values.remove(&fixture.id); }
-        if values.contains_key(&fixture.id) || !values.is_empty() {
+        if values.contains_key(&fixture.id) {
+            let remove_fixture = {
+                let attributes = values.get_mut(&fixture.id).expect("preset fixture key exists");
+                attributes.retain(|attribute, _| fixture.channels.iter().any(|channel| channel.attribute == *attribute));
+                attributes.is_empty()
+            };
+            if remove_fixture { values.remove(&fixture.id); }
             if values.is_empty() {
                 sqlx::query("DELETE FROM presets WHERE id=?").bind(preset_id).execute(&mut *tx).await?;
             } else {
