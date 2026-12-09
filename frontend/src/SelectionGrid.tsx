@@ -56,7 +56,7 @@ export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Prop
     const maxX = Math.max(7, ...all.map(p => p.x));
     const minY = Math.min(0, ...all.map(p => p.y));
     const maxY = Math.max(3, ...all.map(p => p.y));
-    return { minX, maxX, minY, maxY, columns: Math.min(32, maxX - minX + 1), rows: Math.min(32, maxY - minY + 1) };
+    return { minX, maxX, minY, maxY, columns: maxX - minX + 1, rows: maxY - minY + 1 };
   }, [visible, z]);
   const cells = useMemo(() => {
     const map = new Map<string, GridPosition>();
@@ -166,7 +166,7 @@ export function SelectionGrid({ fixtures, selectedIds, onSelectionChange }: Prop
         <span className="grid-zoom">{Math.round(zoom * 100)}%</span>
         <button className="secondary-button" onClick={() => setZoom(v => Math.min(1.5, +(v + .1).toFixed(2)))} aria-label="Zoom in">+</button>
         <button className="secondary-button" onClick={() => setZoom(1)}>FIT</button>
-        {setup && <div className="grid-coordinate-editor"><label>X <input type="number" value={editX} onChange={e => setEditX(Number(e.target.value))}/></label><label>Y <input type="number" value={editY} onChange={e => setEditY(Number(e.target.value))}/></label><label>Z <input type="number" value={editZ} onChange={e => setEditZ(Number(e.target.value))}/></label><button className="secondary-button" disabled={!selectedIds.length} onClick={applyCoordinates}>MOVE SELECTED</button></div>}
+        {setup && <div className="grid-coordinate-editor"><label>X <input type="number" min={-32} max={32} value={editX} onChange={e => setEditX(Number(e.target.value))}/></label><label>Y <input type="number" min={-32} max={32} value={editY} onChange={e => setEditY(Number(e.target.value))}/></label><label>Z <input type="number" min={-32} max={32} value={editZ} onChange={e => setEditZ(Number(e.target.value))}/></label><button className="secondary-button" disabled={!selectedIds.length} onClick={applyCoordinates}>MOVE SELECTED</button></div>}
       </div>
     </div>
     <div className="grid-subbar">
