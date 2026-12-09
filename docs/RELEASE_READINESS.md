@@ -11,13 +11,15 @@ Implemented and covered by CI:
 - Fixture patching, basic channel attributes, fixture groups and group-targeted effects.
 - Scene snapshots and tracked cue sequences with GO/BACK/PAUSE/RESUME/STOP.
 - Persistent attribute-aware preset pools (Dimmer, Position, Color, Beam, Focus and All), with cross-fixture attribute matching and complete-show export/import.
-- Per-sequence playback level controls, resolved independently before HTP/LTP arbitration; levels scale intensity channels (or RGB emitters on RGB-only fixtures), never movement/control channels.
+- Four-page executor bank (32 slots) with sequence GO/BACK/PAUSE/RESUME/STOP, independently resolved sequence faders, and momentary FLASH; faders scale intensity channels (or RGB emitters on RGB-only fixtures), never movement/control channels.
+- Programmer numeric encoder-style value entry, nudge controls and continuous sliders.
+- Phaser parameter controls for center, phase offset, fixture spread and square duty cycle, wired to the deterministic effect engine.
 - Sine, triangle, saw, square, step and seeded-random effect generators.
 - Complete-show JSON export/import with validation and transactional database replacement.
 - Additive SQLite migrations; the default database selection preserves the larger existing legacy database during the product rename.
 - Simulator-only output at a fixed 30 Hz cadence.
 
-The previous baseline at commit f07e224 passed frontend production build and backend tests. The preset-pool and executor-fader work is in progress; inspect the latest CI run before treating the current branch as verified.
+The previous baseline at commit f07e224 passed frontend production build and backend tests. The preset-pool, executor-bank, programmer encoder and phaser-control work has been added; inspect the latest CI run before treating the current branch as verified.
 
 ## Do not use this build to drive real fixtures yet
 
@@ -49,7 +51,7 @@ The only output transport is the simulator. The console does not currently trans
 
 - Reusable fixture profiles and full 16-bit semantic attribute pairing.
 - Preset references inside cues, update/merge/overwrite workflows and configurable executor pages/assignments.
-- Flash/Temp/Release executor modes and crossfade.
+- Temp/Release executor modes and crossfade. FLASH is currently a momentary sequence intensity override; it is not a full MA-style executor flash/solo model.
 - Cue follow/wait timing, per-attribute timing, cue parts, loops and restart recovery.
 - A single deterministic command-driven engine loop; transitions still use owner-scoped asynchronous tasks.
 - Typed/versioned WebSocket delta events instead of whole-snapshot refreshes.
