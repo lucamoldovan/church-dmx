@@ -504,7 +504,7 @@ function App() {
         />
         {error && <div className="error-banner"><AlertTriangle size={17}/><span>{error}</span><button onClick={() => setError("")}>Dismiss</button></div>}
 
-        <div className="content">
+        <div className="content console-content">
           {activeWorkspace === "sunday" ? (
             <div className="sunday-workspace">
               <section className="hero-panel">
