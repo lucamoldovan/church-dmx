@@ -13,7 +13,7 @@ use axum::{
 };
 use futures_util::{SinkExt, StreamExt};
 use model::*;
-use busking::{AttributeBehavior, AttributeKey, BlendMode, Contribution, LayerSource, LayerStore};
+use busking::{default_behavior, AttributeKey, BlendMode, Contribution, LayerSource, LayerStore};
 use sqlx::SqlitePool;
 use std::{collections::HashMap, net::SocketAddr, sync::Arc, time::Duration};
 use tokio::sync::{broadcast, RwLock};
@@ -116,7 +116,7 @@ fn resolved_fixture(engine: &EngineState, fixture: &Fixture) -> Fixture {
     for channel in &mut resolved.channels {
         let key = AttributeKey::new(fixture.id.clone(), channel.attribute.clone());
         channel.value = engine.layers
-            .resolve(&key, AttributeBehavior::LatestTakesPrecedence)
+            .resolve(&key, default_behavior(&channel.attribute))
             .unwrap_or(channel.value);
     }
     resolved
@@ -295,7 +295,6 @@ async fn recall_scene(State(state): State<AppState>, Path(id): Path<String>, Jso
     };
     let engine = state.engine.clone();
     let events = state.events.clone();
-    let pool = state.pool.clone();
     tokio::spawn(async move {
         let starting = {
             let state = engine.read().await;
