@@ -56,17 +56,20 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
   const [flashing, setFlashing] = useState<Record<string, boolean>>({});
   const flashingRef = useRef<Record<string, boolean>>({});
   const flashQueue = useRef<Promise<void>>(Promise.resolve());
+  const sequencesRef = useRef(sequences);
+  const onErrorRef = useRef(onError);
+  useEffect(() => { sequencesRef.current = sequences; onErrorRef.current = onError; }, [sequences, onError]);
 
   function levelFor(id: string) { return levels[id] ?? 100; }
 
   async function commitLevel(id: string) {
     try {
       await api.setSequenceLevel(id, levelFor(id) / 100);
-      setFeedback(`FADER · ${sequences.find(item => item.id === id)?.name ?? "SEQUENCE"} · ${levelFor(id)}%`);
+      setFeedback(`FADER · ${sequencesRef.current.find(item => item.id === id)?.name ?? "SEQUENCE"} · ${levelFor(id)}%`);
     } catch (error) {
       const message = error instanceof Error ? error.message : "PLAYBACK FADER FAILED";
       setFeedback(`ERROR · ${message}`);
-      onError(message);
+      onErrorRef.current(message);
     }
   }
 
@@ -154,7 +157,7 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
       document.removeEventListener("visibilitychange", releaseWhenHidden);
       releaseActiveFlashes();
     };
-  }, [sequences, onError]);
+  }, []);
 
   function assign(index: number, assignment: Assignment) {
     if (assignment.startsWith("sequence:") && slots.some((slot, slotIndex) => slotIndex !== index && slot.assignment === assignment)) {
