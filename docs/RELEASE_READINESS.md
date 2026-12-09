@@ -10,12 +10,14 @@ Implemented and covered by CI:
 - Programmer/playback/effect attribute layers with HTP/LTP and Replace/Add/Multiply.
 - Fixture patching, basic channel attributes, fixture groups and group-targeted effects.
 - Scene snapshots and tracked cue sequences with GO/BACK/PAUSE/RESUME/STOP.
+- Persistent attribute-aware preset pools (Dimmer, Position, Color, Beam, Focus and All), with cross-fixture attribute matching and complete-show export/import.
+- Per-sequence playback level controls, resolved independently before HTP/LTP arbitration; levels scale intensity channels (or RGB emitters on RGB-only fixtures), never movement/control channels.
 - Sine, triangle, saw, square, step and seeded-random effect generators.
 - Complete-show JSON export/import with validation and transactional database replacement.
 - Additive SQLite migrations; the default database selection preserves the larger existing legacy database during the product rename.
 - Simulator-only output at a fixed 30 Hz cadence.
 
-Latest verified backend checkpoint before the current pending UI/attribute commits: 45 Rust tests passed, 0 failed; frontend production build passed. Always check the latest GitHub Actions run before treating a newer commit as verified.
+The previous baseline at commit f07e224 passed frontend production build and backend tests. The preset-pool and executor-fader work is in progress; inspect the latest CI run before treating the current branch as verified.
 
 ## Do not use this build to drive real fixtures yet
 
@@ -46,7 +48,8 @@ The only output transport is the simulator. The console does not currently trans
 ## Known feature gaps
 
 - Reusable fixture profiles and full 16-bit semantic attribute pairing.
-- Attribute presets/palettes, preset faders and configurable playback executors.
+- Preset references inside cues, update/merge/overwrite workflows and configurable executor pages/assignments.
+- Flash/Temp/Release executor modes and crossfade.
 - Cue follow/wait timing, per-attribute timing, cue parts, loops and restart recovery.
 - A single deterministic command-driven engine loop; transitions still use owner-scoped asynchronous tasks.
 - Typed/versioned WebSocket delta events instead of whole-snapshot refreshes.
