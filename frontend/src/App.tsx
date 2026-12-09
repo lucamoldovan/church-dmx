@@ -80,6 +80,7 @@ function App() {
   const [error, setError] = useState("");
   const [sceneName, setSceneName] = useState("");
   const [fade, setFade] = useState(2);
+  const [cueFade, setCueFade] = useState(2);
   const [master, setMaster] = useState(100);
   const [editor, setEditor] = useState<FixtureDraft | null>(null);
   const [profileName, setProfileName] = useState(profiles[0].name);
@@ -389,7 +390,7 @@ function App() {
   async function recordCue() {
     if (!selectedSequenceId || !cueName.trim()) return;
     await run(async () => {
-      await api.recordCue(selectedSequenceId, cueName.trim(), fade, cueDelay);
+      await api.recordCue(selectedSequenceId, cueName.trim(), cueFade, cueDelay);
       setCueName("");
       const document = await api.sequence(selectedSequenceId);
       setSequenceDocument(document);
@@ -624,7 +625,7 @@ function App() {
               </div>
               <div className="record-row cue-record-row">
                 <input value={cueName} onChange={e => setCueName(e.target.value)} placeholder="Cue name (e.g. Worship intro)…" maxLength={64}/>
-                <label className="cue-timing-input">FADE <input aria-label="Cue fade seconds" type="number" min="0" max="60" step="0.1" value={fade} onChange={e => setFade(Math.max(0, Math.min(60, Number(e.target.value))))}/> s</label>
+                <label className="cue-timing-input">FADE <input aria-label="Cue fade seconds" type="number" min="0" max="60" step="0.1" value={cueFade} onChange={e => setCueFade(Math.max(0, Math.min(60, Number(e.target.value))))}/> s</label>
                 <label className="cue-timing-input">DELAY <input aria-label="Cue delay seconds" type="number" min="0" max="60" step="0.1" value={cueDelay} onChange={e => setCueDelay(Math.max(0, Math.min(60, Number(e.target.value))))}/> s</label>
                 <button className="primary-button" disabled={busy || !cueName.trim() || fixtures.length === 0} onClick={() => void recordCue()}><Save size={15}/> Record cue</button>
               </div>
