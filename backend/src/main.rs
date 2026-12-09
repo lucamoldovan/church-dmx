@@ -710,6 +710,7 @@ mod tracked_sequence_tests {
         ShowFile {
             format: "kavora-show".into(), version: 1, exported_at: now.clone(),
             fixtures: vec![fixture()],
+            grid_positions: vec![],
             scenes: vec![SceneRecord {
                 id: "scene".into(), name: "Open".into(), created_at: now.clone(),
                 values: HashMap::from([("front".into(), vec![100, 20])]),
