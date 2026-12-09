@@ -1,8 +1,8 @@
 # KAVORA engineering audit — 9 December 2026
 
 Branch: `feature/grandma-inspired-console`  
-Verified checkpoint: `61fadbab0ef14f2ca0fdbefb48e011194a7cb821`  
-CI run: [48418432218](https://github.com/lucamoldovan/church-dmx/actions/runs/48418432218)
+Verified checkpoint: `d7b89b4ed16ff1b63e06babfe535421a6ff330c1`  
+CI run: [48418624193](https://github.com/lucamoldovan/church-dmx/actions/runs/48418624193)
 
 ## Executive summary
 
@@ -36,7 +36,7 @@ The implementation direction is to borrow operational concepts from grandMA3, Da
 - Dedicated workspaces for Live, Simple Desk, Patch, Fixture Grid, Programmer, Sequences, Presets, Scenes, Effects and DMX Output.
 - Compact dark console visual language: graphite surfaces, fine separators, square controls, amber focus, green running state and red blackout/warnings.
 - 32 browser-local executor slots across four pages, with scene/sequence assignment.
-- Sequence executor controls: GO, BACK, PAUSE/RESUME, STOP, independent level and momentary FLASH. Executor status refreshes on the visible page, and FLASH is released on pointer cancellation/lost capture, keyboard release, window blur, hidden tab, page change and unmount.
+- Sequence executor controls: GO, BACK, PAUSE/RESUME, STOP, independent level and momentary FLASH. Executor status polling is limited to the visible page, and FLASH is released on pointer cancellation/lost capture, keyboard release, window blur, hidden tab, page change and unmount.
 - Executor assignments, page selection and fader positions persist in browser localStorage. Fader positions are reapplied to the backend when the playback dock mounts or a sequence is assigned.
 - Programmer attribute controls include numeric entry, increment/decrement and a range fader.
 - Effects workspace exposes waveform, target group, attribute, speed, size, center, phase offset, fixture spread and square duty controls.
