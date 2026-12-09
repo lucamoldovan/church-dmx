@@ -19,7 +19,9 @@ A local-first, browser-operated DMX lighting controller for church production.
 - Effect phase spread across ordered fixtures, quick templates and live start/stop controls
 - A 30 Hz monotonic simulator frame loop that evaluates effects and submits complete 512-slot universe frames
 - Versioned SQLite migrations that preserve existing prototype data
+- Reusable fixture groups with validated membership and automatic cleanup when fixtures are deleted
 - Atomic patch import: full-batch validation and transaction rollback on any conflict
+- A consolidated dashboard snapshot endpoint to keep WebSocket-driven UI refreshes to one request
 - REST API and WebSocket event stream
 - Separate Sunday Mode and advanced Show Builder workspaces over the same engine
 - Loopback-only API binding by default; request body limit and no permissive CORS
@@ -62,7 +64,7 @@ Use **Export patch** to save fixture definitions and channel values as a JSON fi
 - Art-Net and sACN output
 - Fixture group management
 - Reusable fixture personalities/profiles and full channel-function ranges
-- Fixture groups and reusable attribute presets
+- Reusable attribute presets
 - Cue lists/sequences, tracking, GO/BACK/PAUSE/STOP and configurable executors
 - Persistent effect definitions and show-file import/export including scene/cue/effect content
 - Backup/restore UI and deeper hardware diagnostics
