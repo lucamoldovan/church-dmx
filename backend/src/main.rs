@@ -610,13 +610,16 @@ fn validate_preset(input: PresetInput, id: String, created_at: String, updated_a
         "dimmer" => matches!(attribute, "dimmer" | "intensity"),
         "position" => matches!(attribute, "pan" | "pan_fine" | "tilt" | "tilt_fine"),
         "color" => matches!(attribute, "red" | "green" | "blue" | "white" | "amber" | "uv" | "cyan" | "magenta" | "lime" | "warm_white" | "cold_white" | "color_wheel"),
-        "beam" => matches!(attribute, "shutter" | "gobo" | "prism" | "iris" | "zoom"),
+        "beam" => matches!(attribute, "gobo" | "prism" | "iris" | "zoom"),
         "focus" => matches!(attribute, "focus"),
         _ => true,
     };
     for (fixture_id, attributes) in &input.values {
         if fixture_id.trim().is_empty() || attributes.is_empty() || attributes.len() > 32 {
             return Err(ApiError::bad_request("Preset contains an invalid fixture or attribute set"));
+        }
+        if attributes.keys().any(|attribute| matches!(attribute.as_str(), "shutter" | "control")) {
+            return Err(ApiError::bad_request("Shutter/strobe and fixture control channels cannot be stored in presets"));
         }
         if attributes.keys().any(|attribute| !allowed(attribute)) {
             return Err(ApiError::bad_request(format!("Preset family {} cannot contain one of the supplied attributes", input.family)));
