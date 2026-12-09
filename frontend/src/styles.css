@@ -623,3 +623,33 @@ button:disabled{cursor:not-allowed;opacity:.42}
 .executor-level strong{font:800 8px var(--mono);color:#e0c16e}
 .executor-level input{width:100%;height:13px;margin:0;accent-color:#d6b45e;cursor:ew-resize}
 .playback-executor .executor-level input:focus-visible{outline:1px solid #e3c36f;outline-offset:2px}
+
+
+/* Preset pool workspace: dedicated programmer palette surface. */
+.console-content.console-view-presets>:not(#presets-panel):not(.command-console){display:none!important}
+.console-content.console-view-presets>#presets-panel{grid-column:1/-1;min-width:0;width:100%;align-self:start}
+.presets-panel .preset-workbench{display:grid;grid-template-columns:minmax(210px,.62fr) minmax(0,1.8fr);min-height:320px;border:1px solid #303840;background:#0d1114}
+.presets-panel .preset-pool{min-width:0;max-height:calc(100vh - 290px);overflow:auto;border-right:1px solid #303840;background:#090d10;padding:5px}
+.presets-panel .preset-pool-heading{display:flex;justify-content:space-between;gap:8px;padding:7px 5px;border-bottom:1px solid #303840;color:#d9c078;font:700 8px var(--mono);letter-spacing:.7px}
+.presets-panel .preset-pool-heading small{color:#697680;font:7px var(--mono)}
+.presets-panel .preset-slot{width:100%;display:grid;grid-template-columns:24px minmax(0,1fr) 62px;align-items:center;gap:7px;min-height:34px;margin-top:3px;padding:5px 7px;text-align:left;background:#151b20;border:1px solid #303840;color:#b9c3cb;border-radius:0}
+.presets-panel .preset-slot.active{background:#27332d;border-color:#68836f;color:#e3eee5}
+.presets-panel .preset-slot>span{font:8px var(--mono);color:#78838d}
+.presets-panel .preset-slot strong{font:700 8px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.presets-panel .preset-slot small{text-align:right;font:7px var(--mono);color:#8e9a8f}
+.presets-panel .preset-editor{min-width:0;padding:10px}
+.presets-panel .preset-editor-head{display:flex;justify-content:space-between;gap:10px;padding-bottom:9px;border-bottom:1px solid #303840}
+.presets-panel .preset-editor-head strong{display:block;color:#e1e6eb;font:700 11px var(--mono)}
+.presets-panel .preset-editor-head small,.presets-panel .preset-editor-head>span{display:block;margin-top:4px;color:#77838d;font:7px var(--mono)}
+.presets-panel .preset-form-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.presets-panel .preset-form-row label{display:flex;flex-direction:column;gap:5px;color:#89949d;font:7px var(--mono);letter-spacing:.5px}
+.presets-panel .preset-form-row input,.presets-panel .preset-form-row select{height:30px;min-width:0;padding:0 8px;background:#090d10;border:1px solid #39434c;border-radius:0;color:#d4dbe1;font:9px var(--mono)}
+.presets-panel .preset-actions{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.presets-panel .preset-foot{display:flex;justify-content:space-between;gap:8px;margin-top:10px;padding-top:7px;border-top:1px solid #303840;color:#78838d;font:7px var(--mono)}
+.presets-panel .preset-inspector{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:5px;margin-top:10px}
+.presets-panel .preset-inspector>div{display:flex;flex-wrap:wrap;gap:6px;padding:7px;background:#141a1f;border:1px solid #303840}
+.presets-panel .preset-inspector strong{width:100%;color:#d4dbe1;font:700 8px var(--mono)}
+.presets-panel .preset-inspector span{color:#83909a;font:7px var(--mono)}
+.presets-panel .preset-inspector b{color:#e0c16e}
+.presets-panel .preset-empty{padding:18px 6px;text-align:center;color:#6d7983;font:8px var(--mono)}
+@media(max-width:720px){.presets-panel .preset-workbench{grid-template-columns:1fr}.presets-panel .preset-pool{max-height:190px;border-right:0;border-bottom:1px solid #303840}.presets-panel .preset-form-row{grid-template-columns:1fr}.presets-panel .preset-foot{flex-direction:column}}
