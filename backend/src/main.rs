@@ -1300,7 +1300,6 @@ async fn sequence_transport(
 /// resolved per-owner before HTP/LTP arbitration, never as a global master.
 async fn set_sequence_level(
     State(state): State<AppState>,
-    let _sequence_guard = state.sequence_ops.lock().await;
     Path(id): Path<String>,
     Json(input): Json<PlaybackLevelInput>,
 ) -> Result<StatusCode, ApiError> {
@@ -1324,7 +1323,6 @@ async fn set_sequence_level(
 /// so releasing FLASH reveals the sequence exactly as it was before the press.
 async fn set_sequence_flash(
     State(state): State<AppState>,
-    let _sequence_guard = state.sequence_ops.lock().await;
     Path(id): Path<String>,
     Json(input): Json<BlackoutInput>,
 ) -> Result<StatusCode, ApiError> {
