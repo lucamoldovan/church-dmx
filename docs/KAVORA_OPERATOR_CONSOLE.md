@@ -19,7 +19,7 @@ This document records the current operator-facing console structure and distingu
 | Patch | Add/edit/delete fixtures, import/export patch, universe monitor |
 | Fixture Grid | Ordered fixture selection, layout setup, Z layers, zoom |
 | Programmer | Multi-fixture attribute editing using supported patched attributes |
-| Presets | Persistent Dimmer, Position, Color, Beam, Focus and All attribute pools; store, update, apply to selected fixtures and delete |
+| Presets | Persistent Dimmer, Position, Color, Beam, Focus and All attribute pools (excluding shutter/strobe and fixture-control channels); store, update, apply to selected fixtures and delete |
 | Sequences | Create sequences, record sparse tracked cues, edit cue names/fade/delay timings, delete cues while stopped, and sequence transport. Cue delay is applied before the cue's fade begins. |
 | Scenes | Record, recall and delete scene objects |
 | Effects | Create and stop supported simulator effects |
