@@ -57,6 +57,7 @@ struct EngineState {
     blackout: bool,
     master: f32,
     fade_generation: u64,
+    owner_fade_generations: HashMap<String, u64>,
 }
 
 #[tokio::main]
@@ -85,6 +86,7 @@ async fn main() -> anyhow::Result<()> {
         blackout: false,
         master: 1.0,
         fade_generation: 0,
+        owner_fade_generations: HashMap::new(),
     };
     let initial_fixtures = engine.fixtures.values().cloned().collect::<Vec<_>>();
     for fixture in &initial_fixtures { seed_fixture_layers(&mut engine, fixture); }
@@ -486,7 +488,7 @@ async fn engine_frame_loop(engine: Arc<RwLock<EngineState>>, events: broadcast::
         ticker.tick().await;
         let mut state = engine.write().await;
         let active = state.effects.values().cloned().collect::<Vec<_>>();
-        for effect in active {
+        for effect in active.iter().cloned() {
             let elapsed = effect.started_at.elapsed().as_secs_f64();
             let count = effect.fixture_ids.len();
             for (index, fixture_id) in effect.fixture_ids.iter().enumerate() {
@@ -612,15 +614,17 @@ async fn start_layer_fade(
     source: LayerSource,
     priority: u8,
 ) {
-    let generation = {
+    let (generation, patch_generation) = {
         let mut state = engine.write().await;
-        state.fade_generation = state.fade_generation.wrapping_add(1);
-        state.fade_generation
+        let generation = state.owner_fade_generations.entry(owner_id.clone()).or_insert(0);
+        *generation = generation.wrapping_add(1);
+        (*generation, state.fade_generation)
     };
     tokio::spawn(async move {
         let starting = {
             let state = engine.read().await;
-            if state.fade_generation != generation { return; }
+            if state.fade_generation != patch_generation
+                || state.owner_fade_generations.get(&owner_id).copied() != Some(generation) { return; }
             state.fixtures.iter().map(|(id, fixture)| {
                 let live = resolved_fixture(&state, fixture);
                 (id.clone(), live.channels.iter().map(|channel| channel.value).collect::<Vec<_>>())
@@ -632,7 +636,8 @@ async fn start_layer_fade(
             let progress = step as f32 / steps as f32;
             {
                 let mut state = engine.write().await;
-                if state.fade_generation != generation { return; }
+                if state.fade_generation != patch_generation
+                    || state.owner_fade_generations.get(&owner_id).copied() != Some(generation) { return; }
                 for (fixture_id, targets) in &target_values {
                     let Some(fixture) = state.fixtures.get(fixture_id).cloned() else { continue; };
                     let from = starting.get(fixture_id);
@@ -771,7 +776,8 @@ async fn sequence_transport(
 
     if action == "stop" {
         let mut engine = state.engine.write().await;
-        engine.fade_generation = engine.fade_generation.wrapping_add(1);
+        let owner_generation = engine.owner_fade_generations.entry(owner_id.clone()).or_insert(0);
+        *owner_generation = owner_generation.wrapping_add(1);
         engine.layers.remove_owner(&owner_id);
         engine.sequence_positions.remove(&sequence_id);
         engine.sequence_targets.remove(&sequence_id);
@@ -786,7 +792,8 @@ async fn sequence_transport(
         let mut engine = state.engine.write().await;
         let index = *engine.sequence_positions.get(&sequence_id)
             .ok_or_else(|| ApiError::bad_request("This sequence is not running"))?;
-        engine.fade_generation = engine.fade_generation.wrapping_add(1);
+        let owner_generation = engine.owner_fade_generations.entry(owner_id.clone()).or_insert(0);
+        *owner_generation = owner_generation.wrapping_add(1);
         engine.sequence_paused.insert(sequence_id.clone());
         let cue_number = cues.get(index).map(|cue| cue.cue_number);
         drop(engine);
@@ -849,8 +856,10 @@ async fn delete_sequence(
 ) -> Result<StatusCode, ApiError> {
     {
         let mut engine = state.engine.write().await;
-        engine.fade_generation = engine.fade_generation.wrapping_add(1);
-        engine.layers.remove_owner(&format!("playback:sequence:{}", id));
+        let owner_id = format!("playback:sequence:{}", id);
+        let owner_generation = engine.owner_fade_generations.entry(owner_id.clone()).or_insert(0);
+        *owner_generation = owner_generation.wrapping_add(1);
+        engine.layers.remove_owner(&owner_id);
         engine.sequence_positions.remove(&id);
         engine.sequence_targets.remove(&id);
         engine.sequence_fade_seconds.remove(&id);
