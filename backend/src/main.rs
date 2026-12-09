@@ -1193,6 +1193,9 @@ async fn update_cue(
     if !input.fade_seconds.is_finite() || !(0.0..=60.0).contains(&input.fade_seconds) {
         return Err(ApiError::bad_request("Cue fade must be between 0 and 60 seconds"));
     }
+    if !input.delay_seconds.is_finite() || !(0.0..=60.0).contains(&input.delay_seconds) {
+        return Err(ApiError::bad_request("Cue delay must be between 0 and 60 seconds"));
+    }
     if store::load_sequence(&state.pool, &sequence_id).await.map_err(ApiError::internal)?.is_none() {
         return Err(ApiError::not_found("Cue sequence not found"));
     }
