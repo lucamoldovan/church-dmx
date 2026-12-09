@@ -432,7 +432,7 @@ button:disabled{cursor:not-allowed;opacity:.42}
 .console-content.console-view-effects,
 .console-content.console-view-dmx,
 .console-content.console-view-presets{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-flow:row;align-content:start;align-items:start;gap:8px}
-.console-content.console-view-live>:not(.simple-desk):not(#sequences-panel):not(#scenes-panel):not(.command-console){display:none!important}
+.console-content.console-view-live>:not(#selection-grid-panel):not(#programmer-panel):not(#groups-panel):not(#sequences-panel):not(#scenes-panel):not(#effects-panel):not(.command-console){display:none!important}
 .console-content.console-view-desk>:not(.simple-desk):not(.command-console){display:none!important}
 .console-content.console-view-patch>:not(#fixture-panel):not(#groups-panel):not(.command-console){display:none!important}
 .console-content.console-view-grid>:not(#selection-grid-panel):not(#groups-panel):not(.command-console){display:none!important}
@@ -460,8 +460,10 @@ button:disabled{cursor:not-allowed;opacity:.42}
 .console-content.console-view-looks>#groups-panel{min-width:0;width:100%}
 .console-content.console-view-live>#sequences-panel,
 .console-content.console-view-live>#scenes-panel{min-height:300px}
+.console-content.console-view-live>#effects-panel{grid-column:1/-1;width:100%}
+.console-content.console-view-live>#groups-panel{grid-column:1/-1;width:100%}
 .console-content.console-view-live .sunday-workspace{display:none!important}
-.console-content.console-view-live .simple-desk .desk-toolbar{position:sticky;top:0;z-index:2}
+
 .console-content.console-view-patch>#fixture-panel{grid-column:1/-1}
 .console-content.console-view-grid>#selection-grid-panel{grid-column:1/-1}
 .console-content.console-view-programmer>#selection-grid-panel{grid-column:1/-1}
