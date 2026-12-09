@@ -1,4 +1,4 @@
-use crate::model::{CueRecord, CueSequence, CueSequenceSummary, CueSummary, Fixture, FixtureGroup, SceneRecord, SceneSummary, ShowFile};
+use crate::model::{CueRecord, CueSequence, CueSequenceSummary, CueSummary, Fixture, FixtureGroup, SceneRecord, SceneSummary, ShowFile, ShowSequenceFile};
 use anyhow::Context;
 use sqlx::{sqlite::{SqliteConnectOptions, SqlitePoolOptions}, Row, SqlitePool};
 use std::str::FromStr;
