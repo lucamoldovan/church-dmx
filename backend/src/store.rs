@@ -542,6 +542,7 @@ mod tests {
                     values: std::collections::HashMap::from([("new".into(), vec![Some(90)])]),
                 }],
             }],
+            presets: None,
         };
         replace_show(&pool, &show).await.unwrap();
         let fixtures = load_fixtures(&pool).await.unwrap();
