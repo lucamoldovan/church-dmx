@@ -67,4 +67,35 @@ export interface DashboardSnapshot {
   universes: UniverseSnapshot[];
   effects: EffectSummary[];
   groups: FixtureGroup[];
+  sequences: CueSequenceSummary[];
+}
+
+
+export interface CueSequenceSummary {
+  id: string;
+  name: string;
+  cue_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CueSummary {
+  id: string;
+  sequence_id: string;
+  cue_number: number;
+  name: string;
+  fade_seconds: number;
+  created_at: string;
+}
+
+export interface SequencePlaybackState {
+  sequence_id: string;
+  current_cue_number: number | null;
+  paused: boolean;
+}
+
+export interface CueSequenceDocument {
+  sequence: { id: string; name: string; created_at: string; updated_at: string };
+  cues: CueSummary[];
+  playback: SequencePlaybackState | null;
 }
