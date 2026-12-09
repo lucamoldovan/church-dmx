@@ -122,6 +122,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/sequences/{id}", get(get_sequence).delete(delete_sequence))
         .route("/api/sequences/{id}/cues", post(record_cue))
         .route("/api/sequences/{id}/transport", post(sequence_transport))
+        .route("/api/sequences/{id}/level", put(set_sequence_level))
         .route("/api/scenes", get(list_scenes).post(record_scene))
         .route("/api/scenes/{id}", delete(delete_scene))
         .route("/api/scenes/{id}/recall", post(recall_scene))
@@ -1185,6 +1186,28 @@ async fn sequence_transport(
     Ok(Json(SequencePlaybackState {
         sequence_id, current_cue_number: cues.get(index).map(|cue| cue.cue_number), paused: false,
     }))
+}
+
+/// Set the independent playback fader for one sequence owner. This is
+/// resolved per-owner before HTP/LTP arbitration, never as a global master.
+async fn set_sequence_level(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(input): Json<PlaybackLevelInput>,
+) -> Result<StatusCode, ApiError> {
+    if !input.level.is_finite() || !(0.0..=1.0).contains(&input.level) {
+        return Err(ApiError::bad_request("Playback level must be between 0 and 1"));
+    }
+    if store::load_sequence(&state.pool, &id).await.map_err(ApiError::internal)?.is_none() {
+        return Err(ApiError::not_found("Cue sequence not found"));
+    }
+    let owner_id = format!("playback:sequence:{}", id);
+    state.engine.write().await.layers.set_owner_level(
+        owner_id,
+        (input.level * 255.0).round() as u8,
+    );
+    publish(&state, "sequences.playback").await;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn delete_sequence(
