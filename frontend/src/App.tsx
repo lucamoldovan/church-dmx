@@ -7,6 +7,7 @@ import { api } from "./api";
 import { SelectionGrid } from "./SelectionGrid";
 import { ProgrammerPanel } from "./ProgrammerPanel";
 import { SimpleDesk } from "./SimpleDesk";
+import { ConsoleNavigation, ConsoleTopBar, type ConsoleDestination } from "./ConsoleNavigation";
 import type { CueSequenceDocument, CueSequenceSummary, EffectSummary, EffectWaveform, EngineStatus, Fixture, FixtureChannel, FixtureGroup, Scene, SequencePlaybackState, ShowFile, UniverseSnapshot } from "./types";
 
 type ChannelAttribute = FixtureChannel["attribute"];
@@ -83,6 +84,7 @@ function App() {
   const [activeTab, setActiveTab] = useState<"fixtures" | "universes">("fixtures");
   const [activeWorkspace, setActiveWorkspace] = useState<"sunday" | "builder">("sunday");
   const [focusSection, setFocusSection] = useState<string | null>(null);
+  const [activeDestination, setActiveDestination] = useState<ConsoleDestination>("live");
   const [effects, setEffects] = useState<EffectSummary[]>([]);
   const [effectWaveform, setEffectWaveform] = useState<EffectWaveform>("sine");
   const [effectAttribute, setEffectAttribute] = useState<ChannelAttribute>("dimmer");
@@ -476,28 +478,30 @@ function App() {
 
   return (
     <main className="app-shell">
-      <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><Aperture size={21}/></div><div><strong>KAVORA</strong><span>LIGHTING CONTROL</span></div></div>
-        <div className="side-label">WORKSPACES</div>
-        <button className={activeWorkspace === "sunday" ? "nav-item active" : "nav-item"} onClick={() => setActiveWorkspace("sunday")}><Zap size={17}/> Sunday Mode</button>
-        <button className={activeWorkspace === "builder" ? "nav-item active" : "nav-item"} onClick={() => setActiveWorkspace("builder")}><SlidersHorizontal size={17}/> Show Builder</button>
-        <div className="side-label" style={{ marginTop: 22 }}>BUILDER TOOLS</div>
-        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setFocusSection("simple-desk-panel"); }}><SlidersHorizontal size={17}/> Simple Desk</button>
-        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setActiveTab("fixtures"); setFocusSection("fixture-panel"); }}><Lightbulb size={17}/> Fixtures & patch</button>
-        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setFocusSection("groups-panel"); }}><Users size={17}/> Fixture groups</button>
-        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setFocusSection("sequences-panel"); }}><Zap size={17}/> Scenes & cues</button>
-        <button className="nav-item" onClick={() => { setActiveWorkspace("builder"); setActiveTab("universes"); setFocusSection("fixture-panel"); }}><Radio size={17}/> DMX monitor</button>
-        <div className="sidebar-bottom"><div className="transport-chip"><span className="live-dot"/><span>SIMULATOR OUTPUT</span></div><p>Physical output is disabled until your USB interface is identified and tested.</p></div>
-      </aside>
+      <ConsoleNavigation active={activeDestination} onNavigate={destination => {
+        setActiveDestination(destination);
+        if (destination === "live") { setActiveWorkspace("sunday"); return; }
+        setActiveWorkspace("builder");
+        if (destination === "dmx") setActiveTab("universes");
+        if (destination === "patch") setActiveTab("fixtures");
+        const section = ({ desk: "simple-desk-panel", patch: "fixture-panel", grid: "selection-grid-panel", programmer: "programmer-panel", cues: "sequences-panel", looks: "scenes-panel", effects: "effects-panel", dmx: "fixture-panel" } as const)[destination];
+        setFocusSection(section);
+      }}/>
+      <section className="workspace console-workspace">
+
 
       <section className="workspace">
-        <header className="topbar">
-          <div><div className="eyebrow">LIGHTING DESK / {activeWorkspace === "sunday" ? "VOLUNTEER" : "PROGRAMMER"}</div><h1>{activeWorkspace === "sunday" ? "Sunday Mode" : "Show Builder"}</h1></div>
-          <div className="top-actions">
-            <div className={status ? "connection online" : "connection offline"}><span className="live-dot"/>{status ? "Engine online" : "Engine offline"}</div>
-            <button className="icon-button" title="Refresh status" onClick={() => void refresh()}><RefreshCw size={17}/></button>
-          </div>
-        </header>
+        <ConsoleTopBar
+          title={activeWorkspace === "sunday" ? "Live" : "Show Control"}
+          subtitle={activeWorkspace === "sunday" ? "PLAYBACK / BUSKING" : "PROGRAMMING / PATCH / PLAYBACK"}
+          online={!!status}
+          transport={status?.transport ?? "offline"}
+          master={master}
+          blackout={!!status?.blackout}
+          onMasterChange={value => void changeMaster(value)}
+          onBlackout={() => { if (status) void run(() => api.blackout(!status.blackout)); }}
+          onRefresh={() => void refresh()}
+        />
         {error && <div className="error-banner"><AlertTriangle size={17}/><span>{error}</span><button onClick={() => setError("")}>Dismiss</button></div>}
 
         <div className="content">
@@ -584,8 +588,8 @@ function App() {
           </section>
 
           <SimpleDesk fixtures={fixtures} universes={universes} scenes={scenes} groups={groups} selectedIds={selectedIds} onSelectionChange={ids => { setSelectedIds(ids); if (ids[0]) setSelectedId(ids[0]); }} onRefresh={() => void refresh()} fadeSeconds={fade} onFadeChange={setFade} blackout={!!status?.blackout} onBlackout={() => { if (status) void run(() => api.blackout(!status.blackout)); }}/>
-          <SelectionGrid fixtures={fixtures} selectedIds={selectedIds} onSelectionChange={ids => { setSelectedIds(ids); if (ids[0]) setSelectedId(ids[0]); }}/>
-          <ProgrammerPanel fixtures={fixtures} selectedIds={selectedIds} onApplied={() => void refresh()}/>
+          <div id="selection-grid-panel"><SelectionGrid fixtures={fixtures} selectedIds={selectedIds} onSelectionChange={ids => { setSelectedIds(ids); if (ids[0]) setSelectedId(ids[0]); }}/></div>
+          <div id="programmer-panel"><ProgrammerPanel fixtures={fixtures} selectedIds={selectedIds} onApplied={() => void refresh()}/></div>
 
           <section className="panel" id="fixture-panel">
             <div className="panel-header">
