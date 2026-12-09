@@ -225,6 +225,39 @@ pub async fn insert_cue(pool: &SqlitePool, cue: &CueRecord) -> anyhow::Result<()
     Ok(())
 }
 
+pub async fn update_cue(
+    pool: &SqlitePool,
+    sequence_id: &str,
+    cue_id: &str,
+    name: &str,
+    fade_seconds: f32,
+) -> anyhow::Result<bool> {
+    let mut tx = pool.begin().await?;
+    let result = sqlx::query("UPDATE cues SET name=?,fade_seconds=? WHERE id=? AND sequence_id=?")
+        .bind(name).bind(fade_seconds).bind(cue_id).bind(sequence_id)
+        .execute(&mut *tx).await?;
+    if result.rows_affected() > 0 {
+        sqlx::query("UPDATE cue_sequences SET updated_at=? WHERE id=?")
+            .bind(chrono::Utc::now().to_rfc3339()).bind(sequence_id)
+            .execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    Ok(result.rows_affected() > 0)
+}
+
+pub async fn delete_cue(pool: &SqlitePool, sequence_id: &str, cue_id: &str) -> anyhow::Result<bool> {
+    let mut tx = pool.begin().await?;
+    let result = sqlx::query("DELETE FROM cues WHERE id=? AND sequence_id=?")
+        .bind(cue_id).bind(sequence_id).execute(&mut *tx).await?;
+    if result.rows_affected() > 0 {
+        sqlx::query("UPDATE cue_sequences SET updated_at=? WHERE id=?")
+            .bind(chrono::Utc::now().to_rfc3339()).bind(sequence_id)
+            .execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    Ok(result.rows_affected() > 0)
+}
+
 pub async fn delete_sequence(pool: &SqlitePool, id: &str) -> anyhow::Result<bool> {
     let mut tx = pool.begin().await?;
     sqlx::query("DELETE FROM cues WHERE sequence_id=?").bind(id).execute(&mut *tx).await?;
