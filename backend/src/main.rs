@@ -518,6 +518,291 @@ async fn list_universes(State(state): State<AppState>) -> Json<Vec<UniverseSnaps
     Json(engine.output.latest_frames().to_vec())
 }
 
+fn tracked_sequence_values(
+    fixtures: &HashMap<String, Fixture>,
+    cues: &[CueRecord],
+    through_index: usize,
+) -> HashMap<String, Vec<u8>> {
+    let mut values = fixtures.iter().map(|(id, fixture)| {
+        (id.clone(), fixture.channels.iter().map(|channel| channel.value).collect::<Vec<_>>())
+    }).collect::<HashMap<_, _>>();
+    for cue in cues.iter().take(through_index.saturating_add(1)) {
+        for (fixture_id, sparse_values) in &cue.values {
+            if let Some(target) = values.get_mut(fixture_id) {
+                for (index, value) in sparse_values.iter().enumerate() {
+                    if let (Some(value), Some(slot)) = (value, target.get_mut(index)) {
+                        *slot = *value;
+                    }
+                }
+            }
+        }
+    }
+    values
+}
+
+/// A single transition helper is shared by scene recall and cue playback.
+/// Pointer movement does not cancel a transition: the programmer simply masks
+/// the playback layer until the operator clears it.
+async fn start_layer_fade(
+    engine: Arc<RwLock<EngineState>>,
+    events: broadcast::Sender<String>,
+    owner_id: String,
+    target_values: HashMap<String, Vec<u8>>,
+    duration: f32,
+    source: LayerSource,
+    priority: u8,
+) {
+    let generation = {
+        let mut state = engine.write().await;
+        state.fade_generation = state.fade_generation.wrapping_add(1);
+        state.fade_generation
+    };
+    tokio::spawn(async move {
+        let starting = {
+            let state = engine.read().await;
+            if state.fade_generation != generation { return; }
+            state.fixtures.iter().map(|(id, fixture)| {
+                let live = resolved_fixture(&state, fixture);
+                (id.clone(), live.channels.iter().map(|channel| channel.value).collect::<Vec<_>>())
+            }).collect::<HashMap<_, _>>()
+        };
+        let duration = duration.clamp(0.0, 60.0);
+        let steps = if duration <= 0.0 { 1 } else { (duration * 30.0).ceil() as usize };
+        for step in 1..=steps {
+            let progress = step as f32 / steps as f32;
+            {
+                let mut state = engine.write().await;
+                if state.fade_generation != generation { return; }
+                for (fixture_id, targets) in &target_values {
+                    let Some(fixture) = state.fixtures.get(fixture_id).cloned() else { continue; };
+                    let from = starting.get(fixture_id);
+                    for (index, channel) in fixture.channels.iter().enumerate() {
+                        let Some(target) = targets.get(index) else { continue; };
+                        let initial = from.and_then(|values| values.get(index)).copied().unwrap_or(channel.value);
+                        let value = engine::transition_channel(&channel.attribute, initial, *target, progress, step == steps);
+                        state.activation_order = state.activation_order.wrapping_add(1);
+                        let activation_order = state.activation_order;
+                        let key = AttributeKey::new(fixture_id.clone(), channel.attribute.clone());
+                        let _ = state.layers.upsert(key, owner_id.clone(), Contribution {
+                            source, priority, activation_order, blend: BlendMode::Replace, value: value as i16,
+                        });
+                    }
+                }
+            }
+            let _ = events.send("dmx.updated".into());
+            if step < steps {
+                tokio::time::sleep(Duration::from_secs_f32(duration / steps as f32)).await;
+            }
+        }
+        let _ = events.send("playback.transition.completed".into());
+    });
+}
+
+async fn list_sequences(State(state): State<AppState>) -> Result<Json<Vec<CueSequenceSummary>>, ApiError> {
+    Ok(Json(store::list_sequences(&state.pool).await.map_err(ApiError::internal)?))
+}
+
+async fn create_sequence(
+    State(state): State<AppState>,
+    Json(input): Json<CreateSequenceInput>,
+) -> Result<Json<CueSequenceSummary>, ApiError> {
+    let name = input.name.trim();
+    if name.is_empty() || name.len() > 64 {
+        return Err(ApiError::bad_request("Sequence name must contain 1–64 characters"));
+    }
+    let now = chrono::Utc::now().to_rfc3339();
+    let sequence = CueSequence {
+        id: Uuid::new_v4().to_string(), name: name.to_owned(),
+        created_at: now.clone(), updated_at: now,
+    };
+    store::insert_sequence(&state.pool, &sequence).await.map_err(|error| {
+        ApiError::bad_request(format!("Could not create sequence: {}", error))
+    })?;
+    publish(&state, "sequences.updated").await;
+    Ok(Json(CueSequenceSummary {
+        id: sequence.id, name: sequence.name, cue_count: 0,
+        created_at: sequence.created_at, updated_at: sequence.updated_at,
+    }))
+}
+
+async fn get_sequence(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<CueSequenceDocument>, ApiError> {
+    let sequence = store::load_sequence(&state.pool, &id).await.map_err(ApiError::internal)?
+        .ok_or_else(|| ApiError::not_found("Cue sequence not found"))?;
+    let cues = store::load_cues(&state.pool, &id).await.map_err(ApiError::internal)?;
+    let playback = {
+        let engine = state.engine.read().await;
+        engine.sequence_positions.get(&id).and_then(|index| cues.get(*index))
+            .map(|cue| SequencePlaybackState {
+                sequence_id: id.clone(), current_cue_number: Some(cue.cue_number),
+                paused: engine.sequence_paused.contains(&id),
+            })
+    };
+    Ok(Json(CueSequenceDocument {
+        sequence, cues: cues.iter().map(store::cue_summary).collect(), playback,
+    }))
+}
+
+async fn record_cue(
+    State(state): State<AppState>,
+    Path(sequence_id): Path<String>,
+    Json(input): Json<RecordCueInput>,
+) -> Result<Json<CueSummary>, ApiError> {
+    let name = input.name.trim();
+    if name.is_empty() || name.len() > 64 {
+        return Err(ApiError::bad_request("Cue name must contain 1–64 characters"));
+    }
+    if !input.fade_seconds.is_finite() || !(0.0..=60.0).contains(&input.fade_seconds) {
+        return Err(ApiError::bad_request("Cue fade must be between 0 and 60 seconds"));
+    }
+    if store::load_sequence(&state.pool, &sequence_id).await.map_err(ApiError::internal)?.is_none() {
+        return Err(ApiError::not_found("Cue sequence not found"));
+    }
+    let previous_cues = store::load_cues(&state.pool, &sequence_id).await.map_err(ApiError::internal)?;
+    let cue_number = previous_cues.last().map_or(1, |cue| cue.cue_number.saturating_add(1));
+    if cue_number > 9999 {
+        return Err(ApiError::bad_request("This sequence has reached its cue limit"));
+    }
+    let engine = state.engine.read().await;
+    if engine.fixtures.is_empty() {
+        return Err(ApiError::bad_request("Patch fixtures and set a look before recording a cue"));
+    }
+    let previous = if previous_cues.is_empty() {
+        HashMap::new()
+    } else {
+        tracked_sequence_values(&engine.fixtures, &previous_cues, previous_cues.len() - 1)
+    };
+    let mut sparse = HashMap::new();
+    for (fixture_id, fixture) in &engine.fixtures {
+        let live = resolved_fixture(&engine, fixture);
+        let prior = previous.get(fixture_id);
+        let changes = live.channels.iter().enumerate().map(|(index, channel)| {
+            if prior.and_then(|values| values.get(index)).copied() == Some(channel.value) {
+                None
+            } else {
+                Some(channel.value)
+            }
+        }).collect::<Vec<_>>();
+        sparse.insert(fixture_id.clone(), changes);
+    }
+    drop(engine);
+    let cue = CueRecord {
+        id: Uuid::new_v4().to_string(), sequence_id, cue_number,
+        name: name.to_owned(), fade_seconds: input.fade_seconds,
+        created_at: chrono::Utc::now().to_rfc3339(), values: sparse,
+    };
+    store::insert_cue(&state.pool, &cue).await.map_err(ApiError::internal)?;
+    publish(&state, "sequences.updated").await;
+    Ok(Json(store::cue_summary(&cue)))
+}
+
+async fn sequence_transport(
+    State(state): State<AppState>,
+    Path(sequence_id): Path<String>,
+    Json(input): Json<SequenceTransportInput>,
+) -> Result<Json<SequencePlaybackState>, ApiError> {
+    let sequence = store::load_sequence(&state.pool, &sequence_id).await.map_err(ApiError::internal)?
+        .ok_or_else(|| ApiError::not_found("Cue sequence not found"))?;
+    let cues = store::load_cues(&state.pool, &sequence_id).await.map_err(ApiError::internal)?;
+    let action = input.action.trim().to_ascii_lowercase();
+    let owner_id = format!("playback:sequence:{}", sequence_id);
+
+    if action == "stop" {
+        let mut engine = state.engine.write().await;
+        engine.fade_generation = engine.fade_generation.wrapping_add(1);
+        engine.layers.remove_owner(&owner_id);
+        engine.sequence_positions.remove(&sequence_id);
+        engine.sequence_targets.remove(&sequence_id);
+        engine.sequence_fade_seconds.remove(&sequence_id);
+        engine.sequence_paused.remove(&sequence_id);
+        drop(engine);
+        publish(&state, "sequences.playback").await;
+        return Ok(Json(SequencePlaybackState { sequence_id, current_cue_number: None, paused: false }));
+    }
+
+    if action == "pause" {
+        let mut engine = state.engine.write().await;
+        let index = *engine.sequence_positions.get(&sequence_id)
+            .ok_or_else(|| ApiError::bad_request("This sequence is not running"))?;
+        engine.fade_generation = engine.fade_generation.wrapping_add(1);
+        engine.sequence_paused.insert(sequence_id.clone());
+        let cue_number = cues.get(index).map(|cue| cue.cue_number);
+        drop(engine);
+        publish(&state, "sequences.playback").await;
+        return Ok(Json(SequencePlaybackState { sequence_id, current_cue_number: cue_number, paused: true }));
+    }
+
+    if action == "resume" {
+        let (index, target, fade) = {
+            let mut engine = state.engine.write().await;
+            if !engine.sequence_paused.remove(&sequence_id) {
+                return Err(ApiError::bad_request("This sequence is not paused"));
+            }
+            let index = *engine.sequence_positions.get(&sequence_id)
+                .ok_or_else(|| ApiError::bad_request("This sequence has no active cue"))?;
+            let target = engine.sequence_targets.get(&sequence_id).cloned()
+                .ok_or_else(|| ApiError::bad_request("This sequence has no stored playback target"))?;
+            let fade = engine.sequence_fade_seconds.get(&sequence_id).copied().unwrap_or(0.0);
+            (index, target, fade)
+        };
+        start_layer_fade(state.engine.clone(), state.events.clone(), owner_id, target, fade, LayerSource::Playback, 30).await;
+        let cue_number = cues.get(index).map(|cue| cue.cue_number);
+        publish(&state, "sequences.playback").await;
+        return Ok(Json(SequencePlaybackState { sequence_id, current_cue_number: cue_number, paused: false }));
+    }
+
+    if !matches!(action.as_str(), "go" | "back") {
+        return Err(ApiError::bad_request("Transport action must be go, back, pause, resume or stop"));
+    }
+    if cues.is_empty() {
+        return Err(ApiError::bad_request("Record at least one cue before starting this sequence"));
+    }
+    let (index, target, fade) = {
+        let mut engine = state.engine.write().await;
+        let current = engine.sequence_positions.get(&sequence_id).copied();
+        let index = if action == "go" {
+            current.map_or(0, |value| value.saturating_add(1))
+        } else {
+            current.and_then(|value| value.checked_sub(1))
+                .ok_or_else(|| ApiError::bad_request("There is no previous cue"))?
+        };
+        let cue = cues.get(index).ok_or_else(|| ApiError::bad_request("There are no more cues in this sequence"))?;
+        let target = tracked_sequence_values(&engine.fixtures, &cues, index);
+        engine.sequence_positions.insert(sequence_id.clone(), index);
+        engine.sequence_targets.insert(sequence_id.clone(), target.clone());
+        engine.sequence_fade_seconds.insert(sequence_id.clone(), cue.fade_seconds);
+        engine.sequence_paused.remove(&sequence_id);
+        (index, target, cue.fade_seconds)
+    };
+    start_layer_fade(state.engine.clone(), state.events.clone(), owner_id, target, fade, LayerSource::Playback, 30).await;
+    publish(&state, "sequences.playback").await;
+    Ok(Json(SequencePlaybackState {
+        sequence_id, current_cue_number: cues.get(index).map(|cue| cue.cue_number), paused: false,
+    }))
+}
+
+async fn delete_sequence(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    {
+        let mut engine = state.engine.write().await;
+        engine.fade_generation = engine.fade_generation.wrapping_add(1);
+        engine.layers.remove_owner(&format!("playback:sequence:{}", id));
+        engine.sequence_positions.remove(&id);
+        engine.sequence_targets.remove(&id);
+        engine.sequence_fade_seconds.remove(&id);
+        engine.sequence_paused.remove(&id);
+    }
+    if !store::delete_sequence(&state.pool, &id).await.map_err(ApiError::internal)? {
+        return Err(ApiError::not_found("Cue sequence not found"));
+    }
+    publish(&state, "sequences.updated").await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn list_scenes(State(state): State<AppState>) -> Result<Json<Vec<SceneSummary>>, ApiError> {
     Ok(Json(store::load_scene_summaries(&state.pool).await.map_err(ApiError::internal)?))
 }
@@ -553,59 +838,11 @@ async fn recall_scene(State(state): State<AppState>, Path(id): Path<String>, Jso
     if !input.fade_seconds.is_finite() { return Err(ApiError::bad_request("Fade time must be a finite number")); }
     let scene = store::load_scene(&state.pool, &id).await.map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::not_found("Scene not found"))?;
-    let duration = input.fade_seconds.clamp(0.0, 60.0);
-    let generation = {
-        let mut current = state.engine.write().await;
-        current.fade_generation = current.fade_generation.wrapping_add(1);
-        current.fade_generation
-    };
-    let engine = state.engine.clone();
-    let events = state.events.clone();
-    tokio::spawn(async move {
-        let starting = {
-            let state = engine.read().await;
-            if state.fade_generation != generation { return; }
-            state.fixtures.iter().map(|(id, fixture)| {
-                let live = resolved_fixture(&state, fixture);
-                (id.clone(), live.channels.iter().map(|c| c.value).collect::<Vec<_>>())
-            }).collect::<HashMap<_, _>>()
-        };
-        let steps = if duration <= 0.0 { 1 } else { (duration * 30.0).ceil() as usize };
-        for step in 1..=steps {
-            let progress = step as f32 / steps as f32;
-            {
-                let mut state = engine.write().await;
-                if state.fade_generation != generation { return; }
-                for (fixture_id, target_values) in &scene.values {
-                    if let Some(fixture) = state.fixtures.get(fixture_id).cloned() {
-                        let from = starting.get(fixture_id);
-                        for (index, channel) in fixture.channels.iter().enumerate() {
-                            if let Some(target) = target_values.get(index) {
-                                let initial = from.and_then(|values| values.get(index)).copied().unwrap_or(channel.value);
-                                let value = engine::transition_channel(&channel.attribute, initial, *target, progress, step == steps);
-                                state.activation_order = state.activation_order.wrapping_add(1);
-                                let activation_order = state.activation_order;
-                                let key = AttributeKey::new(fixture_id.clone(), channel.attribute.clone());
-                                let _ = state.layers.upsert(key, "playback:scene", Contribution {
-                                    source: LayerSource::Playback,
-                                    priority: 30,
-                                    activation_order,
-                                    blend: BlendMode::Replace,
-                                    value: value as i16,
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-            let _ = events.send("dmx.updated".into());
-            if step < steps { tokio::time::sleep(Duration::from_secs_f32(duration / steps as f32)).await; }
-        }
-        let final_state = engine.read().await;
-        if final_state.fade_generation != generation { return; }
-        // Scene playback remains live in memory; saved fixture definitions are untouched.
-        let _ = events.send("scene.recalled".into());
-    });
+    let target_values = scene.values;
+    start_layer_fade(
+        state.engine.clone(), state.events.clone(), "playback:scene".into(),
+        target_values, input.fade_seconds, LayerSource::Playback, 30,
+    ).await;
     Ok(StatusCode::ACCEPTED)
 }
 
