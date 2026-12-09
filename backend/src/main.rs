@@ -19,7 +19,7 @@ use busking::{default_behavior, AttributeKey, BlendMode, Contribution, LayerSour
 use effects::{EffectParameters, EffectSummary, StartEffectInput};
 use output::{DmxOutput, SimulatorOutput};
 use sqlx::SqlitePool;
-use std::{collections::{HashMap, HashSet}, net::SocketAddr, sync::Arc, time::Duration};
+use std::{collections::{HashMap, HashSet}, net::SocketAddr, path::Path, sync::Arc, time::Duration};
 use tokio::sync::{broadcast, RwLock};
 use tower_http::trace::TraceLayer;
 use tracing::{error, info};
@@ -66,8 +66,11 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "kavora_engine=info,tower_http=info".into()))
         .init();
 
-    let database_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "sqlite://data/kavora.sqlite?mode=rwc".into());
+    let database_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        let current_exists = Path::new("data/kavora.sqlite").exists();
+        let legacy_exists = Path::new("data/church-dmx.sqlite").exists();
+        default_database_url(current_exists, legacy_exists).to_owned()
+    });
     std::fs::create_dir_all("data")?;
     let pool = store::connect(&database_url).await?;
     store::initialize(&pool).await?;
@@ -712,6 +715,13 @@ mod tracked_sequence_tests {
     }
 
     #[test]
+    fn database_rebrand_keeps_existing_legacy_database_when_new_file_is_absent() {
+        assert!(default_database_url(false, true).contains("church-dmx.sqlite"));
+        assert!(default_database_url(true, true).contains("kavora.sqlite"));
+        assert!(default_database_url(false, false).contains("kavora.sqlite"));
+    }
+
+    #[test]
     fn show_file_validation_accepts_a_consistent_show() {
         assert!(validate_show_file(&valid_show()).is_ok());
     }
@@ -770,6 +780,16 @@ mod tracked_sequence_tests {
 async fn list_universes(State(state): State<AppState>) -> Json<Vec<UniverseSnapshot>> {
     let engine = state.engine.read().await;
     Json(engine.output.latest_frames().to_vec())
+}
+
+fn default_database_url(current_exists: bool, legacy_exists: bool) -> &'static str {
+    if current_exists || !legacy_exists {
+        "sqlite://data/kavora.sqlite?mode=rwc"
+    } else {
+        // Preserve the prototype database after the product rebrand. Migrations
+        // upgrade it in place; never silently start an empty replacement DB.
+        "sqlite://data/church-dmx.sqlite?mode=rwc"
+    }
 }
 
 fn tracked_sequence_values(
