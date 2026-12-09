@@ -11,7 +11,7 @@ KAVORA is a local-first DMX lighting console project for live production. Its op
 - **Patch** — fixture definitions, channel attributes, universe/start address validation and fixture groups.
 - **Fixture Grid** — spatial selection with persistent X/Y/Z positions and multi-selection workflows.
 - **Programmer** — numeric attribute entry, increment/decrement controls and continuous faders. Programmer values live in a temporary layer and do not rewrite fixture patch definitions.
-- **Sequences** — tracked cue lists with GO/BACK/PAUSE/RESUME/STOP, cue recording, cue-name/fade editing and safe cue deletion while stopped.
+- **Sequences** — tracked cue lists with GO/BACK/PAUSE/RESUME/STOP, cue recording, cue-name/fade/delay editing and safe cue deletion while stopped.
 - **Presets** — persistent Dimmer, Position, Color, Beam, Focus and All attribute palettes. Values are matched by semantic attribute, not by raw DMX channel offset.
 - **Scenes** — record and recall complete or selected-fixture looks.
 - **Effects** — deterministic sine, triangle, saw, square, step and seeded-random waveforms, group targeting, speed, size, center, phase, fixture spread and square duty.
