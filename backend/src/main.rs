@@ -123,6 +123,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/sequences/{id}/cues", post(record_cue))
         .route("/api/sequences/{id}/transport", post(sequence_transport))
         .route("/api/sequences/{id}/level", put(set_sequence_level))
+        .route("/api/sequences/{id}/flash", post(set_sequence_flash))
         .route("/api/scenes", get(list_scenes).post(record_scene))
         .route("/api/scenes/{id}", delete(delete_scene))
         .route("/api/scenes/{id}/recall", post(recall_scene))
@@ -1172,6 +1173,7 @@ async fn sequence_transport(
         let owner_generation = engine.owner_fade_generations.entry(owner_id.clone()).or_insert(0);
         *owner_generation = owner_generation.wrapping_add(1);
         engine.layers.remove_owner(&owner_id);
+        engine.layers.remove_owner(&format!("playback:flash:{}", sequence_id));
         engine.sequence_positions.remove(&sequence_id);
         engine.sequence_targets.remove(&sequence_id);
         engine.sequence_fade_seconds.remove(&sequence_id);
@@ -1265,6 +1267,45 @@ async fn set_sequence_level(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Momentary flash layer for an active sequence. It is a separate owner,
+/// so releasing FLASH reveals the sequence exactly as it was before the press.
+async fn set_sequence_flash(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(input): Json<BlackoutInput>,
+) -> Result<StatusCode, ApiError> {
+    let owner_id = format!("playback:flash:{}", id);
+    if !input.enabled {
+        state.engine.write().await.layers.remove_owner(&owner_id);
+        publish(&state, "sequences.playback").await;
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    let mut engine = state.engine.write().await;
+    let targets = engine.sequence_targets.get(&id).cloned()
+        .ok_or_else(|| ApiError::bad_request("Start the sequence before using FLASH"))?;
+    let mut applied = 0usize;
+    for (fixture_id, _) in targets {
+        let Some(fixture) = engine.fixtures.get(&fixture_id).cloned() else { continue; };
+        let has_intensity = fixture.channels.iter().any(|channel| matches!(channel.attribute.as_str(), "dimmer" | "intensity"));
+        for channel in &fixture.channels {
+            let flash_target = matches!(channel.attribute.as_str(), "dimmer" | "intensity")
+                || (!has_intensity && matches!(channel.attribute.as_str(), "red" | "green" | "blue" | "white" | "amber" | "uv" | "cyan" | "magenta" | "lime" | "warm_white" | "cold_white"));
+            if !flash_target { continue; }
+            engine.activation_order = engine.activation_order.wrapping_add(1);
+            let activation_order = engine.activation_order;
+            engine.layers.upsert(AttributeKey::new(fixture_id.clone(), channel.attribute.clone()), owner_id.clone(), Contribution {
+                source: LayerSource::Playback, priority: 40, activation_order,
+                blend: BlendMode::Replace, value: 255,
+            }).map_err(ApiError::bad_request)?;
+            applied += 1;
+        }
+    }
+    if applied == 0 { return Err(ApiError::bad_request("This sequence has no fixtures with intensity or RGB emitter channels")); }
+    drop(engine);
+    publish(&state, "sequences.playback").await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn delete_sequence(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -1275,6 +1316,7 @@ async fn delete_sequence(
         let owner_generation = engine.owner_fade_generations.entry(owner_id.clone()).or_insert(0);
         *owner_generation = owner_generation.wrapping_add(1);
         engine.layers.remove_owner(&owner_id);
+        engine.layers.remove_owner(&format!("playback:flash:{}", id));
         engine.layers.clear_owner_level(&owner_id);
         engine.sequence_positions.remove(&id);
         engine.sequence_targets.remove(&id);
