@@ -294,6 +294,32 @@ mod tests {
     }
 
     #[test]
+    fn executor_fader_never_scales_pan_or_tilt() {
+        let mut store = LayerStore::default();
+        store.set_fixture_intensity_capability("moving", true);
+        let pan = AttributeKey::new("moving", "pan");
+        let dimmer = AttributeKey::new("moving", "dimmer");
+        store.upsert(pan.clone(), "playback", layer(LayerSource::Playback, 30, 1, BlendMode::Replace, 200)).unwrap();
+        store.upsert(dimmer.clone(), "playback", layer(LayerSource::Playback, 30, 1, BlendMode::Replace, 200)).unwrap();
+        store.set_owner_level("playback", 128);
+        assert_eq!(store.resolve(&pan, AttributeBehavior::LatestTakesPrecedence), Some(200));
+        assert_eq!(store.resolve(&dimmer, AttributeBehavior::HighestTakesPrecedence), Some(100));
+    }
+
+    #[test]
+    fn executor_fader_scales_rgb_only_fixtures_without_touching_discrete_channels() {
+        let mut store = LayerStore::default();
+        store.set_fixture_intensity_capability("rgb", false);
+        let red = AttributeKey::new("rgb", "red");
+        let shutter = AttributeKey::new("rgb", "shutter");
+        store.upsert(red.clone(), "playback", layer(LayerSource::Playback, 30, 1, BlendMode::Replace, 200)).unwrap();
+        store.upsert(shutter.clone(), "playback", layer(LayerSource::Playback, 30, 1, BlendMode::Replace, 255)).unwrap();
+        store.set_owner_level("playback", 128);
+        assert_eq!(store.resolve(&red, AttributeBehavior::LatestTakesPrecedence), Some(100));
+        assert_eq!(store.resolve(&shutter, AttributeBehavior::LatestTakesPrecedence), Some(255));
+    }
+
+    #[test]
     fn stopping_an_owner_keeps_its_fader_setting_for_the_next_go() {
         let mut store = LayerStore::default();
         let key = AttributeKey::new("front", "dimmer");
