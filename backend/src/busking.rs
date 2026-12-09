@@ -4,6 +4,8 @@
 //! The real-time engine can feed it programmer, playback, preset-fader and effect
 //! contributions and test the result without requiring DMX hardware.
 
+use std::collections::HashMap;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AttributeBehavior {
     /// Highest value wins among equal-priority replacement layers (typical dimmers).
@@ -63,10 +65,10 @@ pub fn default_behavior(attribute: &str) -> AttributeBehavior {
 
 /// Resolve contributions for exactly one fixture attribute.
 ///
-/// Only the highest active priority participates. At that priority, replacement
-/// layers use the attribute's HTP/LTP rule. Additive and multiplicative layers
-/// are then applied in activation order. An empty slice means "no layer owns
-/// this attribute" and returns None, allowing the underlying playback to show.
+/// The highest-priority replacement establishes the base using the attribute's
+/// HTP/LTP rule. Additive and multiplicative layers at that priority or higher
+/// are applied in activation order. An empty slice returns None, allowing the
+/// underlying playback to show.
 pub fn resolve_attribute(
     contributions: &[Contribution],
     behavior: AttributeBehavior,
