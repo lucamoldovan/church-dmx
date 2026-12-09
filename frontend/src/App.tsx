@@ -141,7 +141,7 @@ function App() {
               <div className="range-labels"><span>0%</span><span>100%</span></div>
             </div>
             <button className={status?.blackout ? "blackout-card engaged" : "blackout-card"} disabled={!status || busy} onClick={() => void run(() => api.blackout(!status?.blackout))}>
-              <Power size={22}/><span>{status?.blackout ? "BLACKOUT ACTIVE" : "BLACKOUT"}</span><small>{status?.blackout ? "Click to restore output" : "Immediately suppress all output"}</small>
+              <Power size={22}/><span>{status?.blackout ? "BLACKOUT ACTIVE" : "BLACKOUT"}</span><small>{status?.blackout ? "Click to restore dimmer output" : "Set patched dimmer channels to zero"}</small>
             </button>
           </section>
 
