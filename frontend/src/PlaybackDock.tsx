@@ -49,7 +49,7 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
     try { return Math.max(0, Math.min(PAGE_COUNT - 1, Number(window.localStorage.getItem("kavora.executor-page.v1")) || 0)); }
     catch { return 0; }
   });
-  const [busySlot, setBusySlot] = useState<number | null>(null);
+  const [busySlots, setBusySlots] = useState<number[]>([]);
   const [playback, setPlayback] = useState<Record<string, SequencePlaybackState | null>>({});
   const [feedback, setFeedback] = useState("PLAYBACK READY");
   const [levels, setLevels] = useState<Record<string, number>>(readLevels);
@@ -174,8 +174,8 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
 
   async function execute(index: number, action: "go" | "back" | "pause" | "resume" | "stop") {
     const assignment = slots[index]?.assignment;
-    if (!assignment || busySlot !== null) return;
-    setBusySlot(index);
+    if (!assignment || busySlots.includes(index)) return;
+    setBusySlots(current => current.includes(index) ? current : [...current, index]);
     try {
       if (assignment.startsWith("scene:")) {
         if (action !== "go") return;
@@ -197,7 +197,7 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
       setFeedback(`ERROR · ${message}`);
       onError(message);
     } finally {
-      setBusySlot(null);
+      setBusySlots(current => current.filter(slotIndex => slotIndex !== index));
     }
   }
 
@@ -237,11 +237,11 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
               onKeyUp={() => void commitLevel(id)} />
           </div> : null}
           <div className="executor-controls">
-            <button className="executor-go" disabled={!slot.assignment || busySlot !== null} onClick={() => void execute(index, "go")} title="Go / Recall"><Play size={13}/><span>GO</span></button>
+            <button className="executor-go" disabled={!slot.assignment || busySlots.includes(index)} onClick={() => void execute(index, "go")} title="Go / Recall"><Play size={13}/><span>GO</span></button>
             {isScene ? null : <>
-              <button disabled={!slot.assignment || busySlot !== null} onClick={() => void execute(index, "back")} title="Previous cue"><ArrowDown size={12}/></button>
-              <button disabled={!slot.assignment || busySlot !== null} onClick={() => void execute(index, sequenceState?.paused ? "resume" : "pause")} title={sequenceState?.paused ? "Resume" : "Pause"}>{sequenceState?.paused ? <Play size={12}/> : <Pause size={12}/>}</button>
-              <button disabled={!slot.assignment || busySlot !== null} onClick={() => void execute(index, "stop")} title="Stop sequence"><Square size={11}/></button>
+              <button disabled={!slot.assignment || busySlots.includes(index)} onClick={() => void execute(index, "back")} title="Previous cue"><ArrowDown size={12}/></button>
+              <button disabled={!slot.assignment || busySlots.includes(index)} onClick={() => void execute(index, sequenceState?.paused ? "resume" : "pause")} title={sequenceState?.paused ? "Resume" : "Pause"}>{sequenceState?.paused ? <Play size={12}/> : <Pause size={12}/>}</button>
+              <button disabled={!slot.assignment || busySlots.includes(index)} onClick={() => void execute(index, "stop")} title="Stop sequence"><Square size={11}/></button>
               <button className={flashing[id] ? "executor-flash active" : "executor-flash"} disabled={!sequenceState?.current_cue_number} title="Hold to flash; release to restore playback"
                 onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); void setFlash(id, true); }}
                 onPointerUp={() => void setFlash(id, false)}
