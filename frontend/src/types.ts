@@ -118,3 +118,6 @@ export interface ShowFile {
   groups: FixtureGroup[];
   sequences: ShowSequenceFile[];
 }
+
+
+export interface GridPosition { fixture_id: string; x: number; y: number; z: number; }
