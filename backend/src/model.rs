@@ -140,6 +140,29 @@ pub struct SceneRecord {
     pub values: std::collections::HashMap<String, Vec<u8>>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PresetRecord {
+    pub id: String,
+    pub name: String,
+    pub family: String,
+    pub created_at: String,
+    pub updated_at: String,
+    /// Attribute values captured from one or more source fixtures.
+    pub values: std::collections::HashMap<String, std::collections::HashMap<String, u8>>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PresetInput {
+    pub name: String,
+    pub family: String,
+    pub values: std::collections::HashMap<String, std::collections::HashMap<String, u8>>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ApplyPresetInput {
+    pub fixture_ids: Vec<String>,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct RecordSceneInput { pub name: String, #[serde(default)] pub fixture_ids: Vec<String> }
 #[derive(Debug, Deserialize)]
