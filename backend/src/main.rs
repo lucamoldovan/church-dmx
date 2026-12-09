@@ -21,7 +21,7 @@ use effects::{EffectParameters, EffectSummary, StartEffectInput};
 use output::{DmxOutput, SimulatorOutput};
 use sqlx::SqlitePool;
 use std::{collections::{HashMap, HashSet}, net::SocketAddr, sync::Arc, time::Duration};
-use tokio::sync::{broadcast, RwLock};
+use tokio::sync::{broadcast, Mutex, RwLock};
 use tower_http::trace::TraceLayer;
 use tracing::{error, info};
 use uuid::Uuid;
@@ -31,6 +31,9 @@ struct AppState {
     pool: SqlitePool,
     engine: Arc<RwLock<EngineState>>,
     events: broadcast::Sender<String>,
+    /// Serializes cue-sheet mutations with sequence transport so an operator
+    /// cannot edit a cue between transport loading and playback activation.
+    sequence_ops: Arc<Mutex<()>>,
 }
 
 #[derive(Clone)]
@@ -96,7 +99,7 @@ async fn main() -> anyhow::Result<()> {
     let initial_fixtures = engine.fixtures.values().cloned().collect::<Vec<_>>();
     for fixture in &initial_fixtures { seed_fixture_layers(&mut engine, fixture); }
     let (events, _) = broadcast::channel(128);
-    let state = AppState { pool, engine: Arc::new(RwLock::new(engine)), events };
+    let state = AppState { pool, engine: Arc::new(RwLock::new(engine)), events, sequence_ops: Arc::new(Mutex::new(())) };
     tokio::spawn(engine_frame_loop(state.engine.clone(), state.events.clone()));
 
     let app = Router::new()
@@ -1103,6 +1106,7 @@ async fn get_sequence(
 
 async fn record_cue(
     State(state): State<AppState>,
+    let _sequence_guard = state.sequence_ops.lock().await;
     Path(sequence_id): Path<String>,
     Json(input): Json<RecordCueInput>,
 ) -> Result<Json<CueSummary>, ApiError> {
@@ -1159,6 +1163,7 @@ async fn record_cue(
 
 async fn update_cue(
     State(state): State<AppState>,
+    let _sequence_guard = state.sequence_ops.lock().await;
     Path((sequence_id, cue_id)): Path<(String, String)>,
     Json(input): Json<UpdateCueInput>,
 ) -> Result<StatusCode, ApiError> {
@@ -1185,6 +1190,7 @@ async fn update_cue(
 
 async fn delete_cue(
     State(state): State<AppState>,
+    let _sequence_guard = state.sequence_ops.lock().await;
     Path((sequence_id, cue_id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     if store::load_sequence(&state.pool, &sequence_id).await.map_err(ApiError::internal)?.is_none() {
@@ -1202,6 +1208,7 @@ async fn delete_cue(
 
 async fn sequence_transport(
     State(state): State<AppState>,
+    let _sequence_guard = state.sequence_ops.lock().await;
     Path(sequence_id): Path<String>,
     Json(input): Json<SequenceTransportInput>,
 ) -> Result<Json<SequencePlaybackState>, ApiError> {
@@ -1355,6 +1362,7 @@ async fn set_sequence_flash(
 
 async fn delete_sequence(
     State(state): State<AppState>,
+    let _sequence_guard = state.sequence_ops.lock().await;
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     {
