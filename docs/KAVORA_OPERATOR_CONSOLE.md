@@ -20,7 +20,7 @@ This document records the current operator-facing console structure and distingu
 | Fixture Grid | Ordered fixture selection, layout setup, Z layers, zoom |
 | Programmer | Multi-fixture attribute editing using supported patched attributes |
 | Presets | Persistent Dimmer, Position, Color, Beam, Focus and All attribute pools; store, update, apply to selected fixtures and delete |
-| Sequences | Create sequences, record cues, cue list and sequence transport |
+| Sequences | Create sequences, record cues, edit cue names/fades, delete cues while stopped, and sequence transport |
 | Scenes | Record, recall and delete scene objects |
 | Effects | Create and stop supported simulator effects |
 | DMX Output | Inspect the current universe/channel output values |
