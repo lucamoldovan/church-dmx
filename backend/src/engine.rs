@@ -91,7 +91,41 @@ mod tests {
         let values = &snapshots(&fixtures, 1.0, true)[0].values;
         assert_eq!(values[9], 120);
         assert_eq!(values[10], 0);
-        assert_eq!(values[11], 0);
+        assert_eq!(values[11], 180);
+    }
+
+    #[test]
+    fn grand_master_scales_only_dimmer_when_fixture_has_dedicated_intensity() {
+        let fixture = Fixture {
+            id: "rgb-dimmer".into(), name: "RGB PAR with dimmer".into(),
+            universe: 1, address: 1,
+            channels: vec![
+                FixtureChannel { name: "Dimmer".into(), attribute: "dimmer".into(), value: 200 },
+                FixtureChannel { name: "Red".into(), attribute: "red".into(), value: 180 },
+                FixtureChannel { name: "Green".into(), attribute: "green".into(), value: 120 },
+            ],
+        };
+        let fixtures = HashMap::from([("rgb-dimmer".into(), fixture)]);
+        let values = &snapshots(&fixtures, 0.5, false)[0].values;
+        assert_eq!(values[0], 100);
+        assert_eq!(values[1], 180);
+        assert_eq!(values[2], 120);
+    }
+
+    #[test]
+    fn blackout_only_zeros_dimmer_when_fixture_has_dedicated_intensity() {
+        let fixture = Fixture {
+            id: "rgb-dimmer".into(), name: "RGB PAR with dimmer".into(),
+            universe: 1, address: 1,
+            channels: vec![
+                FixtureChannel { name: "Dimmer".into(), attribute: "dimmer".into(), value: 200 },
+                FixtureChannel { name: "Red".into(), attribute: "red".into(), value: 180 },
+            ],
+        };
+        let fixtures = HashMap::from([("rgb-dimmer".into(), fixture)]);
+        let values = &snapshots(&fixtures, 1.0, true)[0].values;
+        assert_eq!(values[0], 0);
+        assert_eq!(values[1], 180);
     }
 }
 
