@@ -813,6 +813,15 @@ mod tests {
         assert!(replace_show(&pool, &invalid).await.is_err());
         let after_failed_import = load_fixtures(&pool).await.unwrap();
         assert_eq!(after_failed_import.iter().map(|fixture| fixture.id.as_str()).collect::<Vec<_>>(), vec!["new"]);
+
+        delete_fixture(&pool, "new").await.unwrap();
+        assert!(load_fixtures(&pool).await.unwrap().is_empty());
+        assert!(load_groups(&pool).await.unwrap().is_empty());
+        assert!(load_scenes(&pool).await.unwrap()[0].values.is_empty());
+        assert!(load_cues(&pool, "sequence").await.unwrap()[0].values.is_empty());
+        let remaining_grid: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM fixture_grid_positions")
+            .fetch_one(&pool).await.unwrap();
+        assert_eq!(remaining_grid, 0);
     }
 
     #[tokio::test]
