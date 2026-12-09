@@ -1,4 +1,4 @@
-use crate::model::{Fixture, SceneRecord, SceneSummary};
+use crate::model::{Fixture, FixtureGroup, SceneRecord, SceneSummary};
 use anyhow::Context;
 use sqlx::{sqlite::{SqliteConnectOptions, SqlitePoolOptions}, Row, SqlitePool};
 use std::str::FromStr;
@@ -34,7 +34,16 @@ pub async fn initialize(pool: &SqlitePool) -> anyhow::Result<()> {
         tx.commit().await?;
         version = 2;
     }
-    if version > 2 {
+    if version < 3 {
+        let mut tx = pool.begin().await?;
+        sqlx::query("CREATE TABLE IF NOT EXISTS fixture_groups (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, fixture_ids_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)").execute(&mut *tx).await?;
+        sqlx::query("CREATE INDEX IF NOT EXISTS idx_fixture_groups_name ON fixture_groups(name)").execute(&mut *tx).await?;
+        sqlx::query("INSERT OR IGNORE INTO schema_migrations(version) VALUES (3)").execute(&mut *tx).await?;
+        sqlx::query("PRAGMA user_version = 3").execute(&mut *tx).await?;
+        tx.commit().await?;
+        version = 3;
+    }
+    if version > 3 {
         anyhow::bail!("Database schema version {} is newer than this server supports", version);
     }
     Ok(())
@@ -84,6 +93,40 @@ pub async fn update_fixture(pool: &SqlitePool, fixture: &Fixture) -> anyhow::Res
 pub async fn delete_fixture(pool: &SqlitePool, id: &str) -> anyhow::Result<()> {
     sqlx::query("DELETE FROM fixtures WHERE id=?").bind(id).execute(pool).await?;
     Ok(())
+}
+
+pub async fn load_groups(pool: &SqlitePool) -> anyhow::Result<Vec<FixtureGroup>> {
+    let rows = sqlx::query("SELECT id,name,fixture_ids_json,created_at,updated_at FROM fixture_groups ORDER BY name")
+        .fetch_all(pool).await?;
+    rows.into_iter().map(|row| {
+        let fixture_ids: String = row.try_get("fixture_ids_json")?;
+        Ok(FixtureGroup {
+            id: row.try_get("id")?,
+            name: row.try_get("name")?,
+            fixture_ids: serde_json::from_str(&fixture_ids).context("invalid fixture group JSON")?,
+            created_at: row.try_get("created_at")?,
+            updated_at: row.try_get("updated_at")?,
+        })
+    }).collect()
+}
+
+pub async fn insert_group(pool: &SqlitePool, group: &FixtureGroup) -> anyhow::Result<()> {
+    sqlx::query("INSERT INTO fixture_groups (id,name,fixture_ids_json,created_at,updated_at) VALUES (?,?,?,?,?)")
+        .bind(&group.id).bind(&group.name).bind(serde_json::to_string(&group.fixture_ids)?)
+        .bind(&group.created_at).bind(&group.updated_at).execute(pool).await?;
+    Ok(())
+}
+
+pub async fn update_group(pool: &SqlitePool, group: &FixtureGroup) -> anyhow::Result<()> {
+    sqlx::query("UPDATE fixture_groups SET name=?,fixture_ids_json=?,updated_at=? WHERE id=?")
+        .bind(&group.name).bind(serde_json::to_string(&group.fixture_ids)?)
+        .bind(&group.updated_at).bind(&group.id).execute(pool).await?;
+    Ok(())
+}
+
+pub async fn delete_group(pool: &SqlitePool, id: &str) -> anyhow::Result<bool> {
+    let result = sqlx::query("DELETE FROM fixture_groups WHERE id=?").bind(id).execute(pool).await?;
+    Ok(result.rows_affected() > 0)
 }
 
 pub async fn insert_scene(pool: &SqlitePool, scene: &SceneRecord) -> anyhow::Result<()> {
