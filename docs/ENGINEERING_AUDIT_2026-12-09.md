@@ -27,7 +27,7 @@ The implementation direction is to borrow operational concepts from grandMA3, Da
 - Show export/import includes patch, groups, scenes, sequences, cues, grid positions and optional preset data.
 - SQLite show replacement now writes the Selection Grid positions in the same transaction as the patch and show data; a failed grid insert rolls the show import back.
 - Older v1 show files without a preset field remain importable; their absence does not delete the separately stored preset pool.
-- Sequence workspace supports cue-name/fade editing and cue deletion while stopped; recording and edits are blocked while the sequence transport is active.
+- Sequence workspace supports cue-name/fade/delay editing and cue deletion while stopped; recording and edits are blocked while the sequence transport is active.
 
 ### Operator interface
 
@@ -62,7 +62,7 @@ The implementation direction is to borrow operational concepts from grandMA3, Da
 5. **Executor layouts are browser-local, not show-persistent.** The 32-slot bank and four pages are stored in localStorage. They are not stored in SQLite or included in show files, so they do not follow a show to another operator machine.
 6. **Playback fader values are not persisted by the server.** Browser preferences restore them when the playback dock mounts or a sequence is assigned; a new browser profile or cleared local storage returns to full level.
 7. **FLASH is implemented, but Temp/Release and crossfade are not.** FLASH is a momentary intensity override. It does not yet provide the full set of professional executor modes.
-8. **Cue timing is incomplete.** Cue-level fade exists, but per-attribute timing, delay, follow/wait, cue parts, loops, tracking disable and restart recovery remain missing.
+8. **Cue timing is incomplete.** Cue-level fade and delay are implemented with backward-compatible persistence; per-attribute timing, follow/wait, cue parts, loops, tracking disable and restart recovery remain missing.
 9. **Show import is now atomic for SQLite show and grid data.** The patch, scenes, groups, sequences, cues, presets (when supplied) and grid positions are replaced in one SQLite transaction. Automated regression coverage verifies the imported grid and checks rollback behavior. Backup/restore points and filesystem-level backup rotation are still missing.
 10. **Automated API integration and restart-recovery tests are missing.** CI currently runs frontend build and Rust unit tests; it does not exercise full REST/WebSocket workflows, browser reconnection, multi-hour playback or server restart recovery.
 
