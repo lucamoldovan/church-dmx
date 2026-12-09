@@ -1,4 +1,4 @@
-import { Activity, Aperture, AudioWaveform, Boxes, CircleGauge, Command, Layers3, Lightbulb, Monitor, Radio, SlidersHorizontal, Sparkles, Zap } from "lucide-react";
+import { Activity, Aperture, Boxes, CircleGauge, Command, Layers3, Lightbulb, Monitor, Radio, SlidersHorizontal, Sparkles, Zap } from "lucide-react";
 
 export type ConsoleDestination = "live" | "desk" | "patch" | "grid" | "programmer" | "cues" | "looks" | "effects" | "dmx";
 
