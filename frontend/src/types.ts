@@ -99,3 +99,22 @@ export interface CueSequenceDocument {
   cues: CueSummary[];
   playback: SequencePlaybackState | null;
 }
+
+
+export interface ShowSequenceFile {
+  sequence: { id: string; name: string; created_at: string; updated_at: string };
+  cues: Array<{
+    id: string; sequence_id: string; cue_number: number; name: string;
+    fade_seconds: number; created_at: string; values: Record<string, Array<number | null>>;
+  }>;
+}
+
+export interface ShowFile {
+  format: "kavora-show";
+  version: 1;
+  exported_at: string;
+  fixtures: Fixture[];
+  scenes: Array<Scene & { values: Record<string, number[]> }>;
+  groups: FixtureGroup[];
+  sequences: ShowSequenceFile[];
+}
