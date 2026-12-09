@@ -94,6 +94,9 @@ function App() {
   const [sequenceDocument, setSequenceDocument] = useState<CueSequenceDocument | null>(null);
   const [sequencePlayback, setSequencePlayback] = useState<SequencePlaybackState | null>(null);
   const [cueName, setCueName] = useState("");
+  const [commandText, setCommandText] = useState("");
+  const [commandFeedback, setCommandFeedback] = useState("READY — type HELP for available commands.");
+  const [commandHistory, setCommandHistory] = useState<string[]>([]);
 
 
   const selected = useMemo(() => fixtures.find(f => f.id === selectedId) ?? fixtures[0], [fixtures, selectedId]);
@@ -200,6 +203,76 @@ function App() {
     try { await action(); await refresh(); }
     catch (e) { setError(e instanceof Error ? e.message : "The operation failed."); }
     finally { setBusy(false); }
+  }
+
+  async function executeCommand(raw: string) {
+    const line = raw.trim();
+    if (!line) return;
+    setCommandHistory(current => [line, ...current].slice(0, 5));
+    setCommandText("");
+    const [verb, ...parts] = line.split(/\\s+/);
+    const command = verb.toUpperCase();
+    const argument = parts.join(" ").trim();
+
+    if (command === "HELP") {
+      setCommandFeedback("HELP · FIXTURE <name> · FULL · DIMMER <0–100> · CLEAR · SCENE <name> · GO · BACK · PAUSE · RESUME · STOP · BLACKOUT · STATUS");
+      return;
+    }
+    if (command === "STATUS") {
+      setCommandFeedback(`STATUS · ${status ? "ENGINE ONLINE" : "ENGINE OFFLINE"} · ${fixtures.length} FIXTURES · ${universes.length} UNIVERSES · ${status?.transport ?? "NO TRANSPORT"}`);
+      return;
+    }
+    if (command === "FIXTURE") {
+      if (!argument) { setCommandFeedback("ERROR · FIXTURE requires a fixture name."); return; }
+      const match = fixtures.find(fixture => fixture.name.toLowerCase() === argument.toLowerCase())
+        ?? fixtures.find(fixture => fixture.name.toLowerCase().includes(argument.toLowerCase()));
+      if (!match) { setCommandFeedback(`NOT FOUND · No fixture matches "${argument}".`); return; }
+      setSelectedId(match.id);
+      setActiveWorkspace("builder");
+      setActiveTab("fixtures");
+      setCommandFeedback(`SELECTED · ${match.name} · U${match.universe} · ${match.address}`);
+      return;
+    }
+    if (command === "FULL" || command === "DIMMER") {
+      if (!selected) { setCommandFeedback("ERROR · No fixture selected."); return; }
+      const channelIndex = selected.channels.findIndex(channel => channel.attribute === "dimmer" || channel.attribute === "intensity");
+      if (channelIndex < 0) { setCommandFeedback("ERROR · Selected fixture has no dimmer attribute."); return; }
+      const percent = command === "FULL" ? 100 : Number(argument);
+      if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
+        setCommandFeedback("ERROR · DIMMER expects a value from 0 to 100.");
+        return;
+      }
+      await run(async () => { await api.setChannel(selected.id, channelIndex, Math.round(percent * 2.55)); });
+      setCommandFeedback(`OK · ${selected.name} DIMMER ${Math.round(percent)}%`);
+      return;
+    }
+    if (command === "CLEAR") {
+      await run(() => api.clearProgrammer());
+      setCommandFeedback("OK · PROGRAMMER CLEARED");
+      return;
+    }
+    if (command === "BLACKOUT") {
+      if (!status) { setCommandFeedback("ERROR · Engine is offline."); return; }
+      await run(() => api.blackout(!status.blackout));
+      setCommandFeedback(status.blackout ? "OK · BLACKOUT RELEASED" : "WARNING · BLACKOUT ACTIVE");
+      return;
+    }
+    if (command === "SCENE") {
+      if (!argument) { setCommandFeedback("ERROR · SCENE requires a scene name."); return; }
+      const scene = scenes.find(item => item.name.toLowerCase() === argument.toLowerCase())
+        ?? scenes.find(item => item.name.toLowerCase().includes(argument.toLowerCase()));
+      if (!scene) { setCommandFeedback(`NOT FOUND · No scene matches "${argument}".`); return; }
+      await run(() => api.recallScene(scene.id, fade));
+      setCommandFeedback(`OK · RECALLING SCENE ${scene.name}`);
+      return;
+    }
+    if (["GO", "BACK", "PAUSE", "RESUME", "STOP"].includes(command)) {
+      if (!selectedSequenceId) { setCommandFeedback("ERROR · No sequence selected."); return; }
+      await transportSequence(command.toLowerCase() as "go" | "back" | "pause" | "resume" | "stop");
+      setCommandFeedback(`OK · SEQUENCE ${command}`);
+      return;
+    }
+    setCommandFeedback(`UNKNOWN COMMAND · "${command}". Type HELP for command list.`);
   }
 
   function startNewFixture() {
@@ -604,6 +677,21 @@ function App() {
           <footer className="footer-note"><Activity size={15}/><span>Local simulator mode · No physical DMX signal is being transmitted</span><span className="footer-spacer"/><CircleHelp size={15}/><span>Patch editor · Universe monitor</span></footer>
           </>
           )}
+          <section className="command-console" aria-label="Console command line">
+            <div className="command-console-label">CMD</div>
+            <input
+              aria-label="Console command"
+              value={commandText}
+              onChange={event => setCommandText(event.target.value)}
+              onKeyDown={event => { if (event.key === "Enter") void executeCommand(commandText); }}
+              placeholder="Type a command… (HELP)"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <button className="secondary-button" disabled={!commandText.trim() || busy} onClick={() => void executeCommand(commandText)}>ENTER</button>
+            <div className="command-console-feedback">{commandFeedback}</div>
+            {commandHistory.length > 0 && <div className="command-console-history">{commandHistory.map((item, index) => <span key={index}>{item}</span>)}</div>}
+          </section>
         </div>
       </section>
 
