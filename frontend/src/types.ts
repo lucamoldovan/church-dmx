@@ -58,3 +58,13 @@ export interface FixtureGroup {
   created_at: string;
   updated_at: string;
 }
+
+
+export interface DashboardSnapshot {
+  status: EngineStatus;
+  fixtures: Fixture[];
+  scenes: Scene[];
+  universes: UniverseSnapshot[];
+  effects: EffectSummary[];
+  groups: FixtureGroup[];
+}
