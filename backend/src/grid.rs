@@ -33,6 +33,8 @@ pub async fn load_or_seed(pool: &SqlitePool, fixtures: &[Fixture]) -> Result<Vec
     let mut ordered = fixtures.to_vec();
     ordered.sort_by(|a, b| a.universe.cmp(&b.universe).then(a.address.cmp(&b.address)).then(a.id.cmp(&b.id)));
     let mut tx = pool.begin().await.map_err(ApiError::internal)?;
+    sqlx::query("DELETE FROM fixture_grid_positions WHERE fixture_id NOT IN (SELECT id FROM fixtures)")
+        .execute(&mut *tx).await.map_err(ApiError::internal)?;
     let existing = sqlx::query("SELECT fixture_id,x,y,z FROM fixture_grid_positions")
         .fetch_all(&mut *tx).await.map_err(ApiError::internal)?;
     let mut known = std::collections::HashSet::new();
