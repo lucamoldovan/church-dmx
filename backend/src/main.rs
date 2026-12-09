@@ -388,6 +388,7 @@ async fn import_show(
     State(state): State<AppState>,
     Json(show): Json<ShowFile>,
 ) -> Result<Json<EngineStatus>, ApiError> {
+    let _sequence_guard = state.sequence_ops.lock().await;
     validate_show_file(&show)?;
     let mut engine = state.engine.write().await;
     store::replace_show(&state.pool, &show).await.map_err(ApiError::internal)?;
