@@ -15,8 +15,9 @@ use axum::{
 use futures_util::{SinkExt, StreamExt};
 use model::*;
 use busking::{default_behavior, AttributeKey, BlendMode, Contribution, LayerSource, LayerStore};
+use effects::{EffectParameters, EffectSummary, StartEffectInput};
 use sqlx::SqlitePool;
-use std::{collections::HashMap, net::SocketAddr, sync::Arc, time::Duration};
+use std::{collections::{HashMap, HashSet}, net::SocketAddr, sync::Arc, time::Duration};
 use tokio::sync::{broadcast, RwLock};
 use tower_http::trace::TraceLayer;
 use tracing::{error, info};
@@ -29,12 +30,23 @@ struct AppState {
     events: broadcast::Sender<String>,
 }
 
+#[derive(Clone)]
+struct RunningEffect {
+    summary: EffectSummary,
+    fixture_ids: Vec<String>,
+    attribute: String,
+    parameters: EffectParameters,
+    started_at: tokio::time::Instant,
+    activation_order: u64,
+}
+
 #[derive(Clone, Default)]
 struct EngineState {
     fixtures: HashMap<String, Fixture>,
     /// Live values are owned by layers, never written into fixture definitions.
     layers: LayerStore,
     activation_order: u64,
+    effects: HashMap<String, RunningEffect>,
     blackout: bool,
     master: f32,
     fade_generation: u64,
@@ -65,6 +77,7 @@ async fn main() -> anyhow::Result<()> {
     for fixture in &initial_fixtures { seed_fixture_layers(&mut engine, fixture); }
     let (events, _) = broadcast::channel(128);
     let state = AppState { pool, engine: Arc::new(RwLock::new(engine)), events };
+    tokio::spawn(effect_clock(state.engine.clone(), state.events.clone()));
 
     let app = Router::new()
         .route("/api/health", get(health))
@@ -73,6 +86,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/fixtures/{id}", put(update_fixture).delete(delete_fixture))
         .route("/api/fixtures/{id}/channels/{index}", put(set_channel))
         .route("/api/programmer/clear", post(clear_programmer))
+        .route("/api/effects", get(list_effects).post(start_effect))
+        .route("/api/effects/{id}", delete(stop_effect))
         .route("/api/universes", get(list_universes))
         .route("/api/scenes", get(list_scenes).post(record_scene))
         .route("/api/scenes/{id}", delete(delete_scene))
@@ -246,6 +261,107 @@ async fn clear_programmer(State(state): State<AppState>) -> Json<EngineStatus> {
     state.engine.write().await.layers.remove_owner("programmer");
     publish(&state, "dmx.updated").await;
     health(State(state)).await
+}
+
+async fn list_effects(State(state): State<AppState>) -> Json<Vec<EffectSummary>> {
+    let engine = state.engine.read().await;
+    let mut effects = engine.effects.values().map(|effect| effect.summary.clone()).collect::<Vec<_>>();
+    effects.sort_by(|a, b| a.id.cmp(&b.id));
+    Json(effects)
+}
+
+async fn start_effect(
+    State(state): State<AppState>,
+    Json(input): Json<StartEffectInput>,
+) -> Result<Json<EffectSummary>, ApiError> {
+    if input.fixture_ids.is_empty() || input.fixture_ids.len() > 128 {
+        return Err(ApiError::bad_request("An effect must target between 1 and 128 fixtures"));
+    }
+    if !effects::is_safe_effect_attribute(&input.attribute) {
+        return Err(ApiError::bad_request("Effects cannot target shutter, strobe or control channels"));
+    }
+    input.parameters.validate().map_err(ApiError::bad_request)?;
+
+    let attribute = input.attribute.to_ascii_lowercase();
+    let mut seen = HashSet::new();
+    if input.fixture_ids.iter().any(|id| !seen.insert(id.clone())) {
+        return Err(ApiError::bad_request("Effect fixture targets must be unique"));
+    }
+
+    let mut engine = state.engine.write().await;
+    for fixture_id in &input.fixture_ids {
+        let fixture = engine.fixtures.get(fixture_id)
+            .ok_or_else(|| ApiError::not_found(format!("Fixture {} was not found", fixture_id)))?;
+        if !fixture.channels.iter().any(|channel| channel.attribute == attribute) {
+            return Err(ApiError::bad_request(format!("Fixture {} has no {} attribute", fixture.name, attribute)));
+        }
+    }
+
+    let id = Uuid::new_v4().to_string();
+    engine.activation_order = engine.activation_order.wrapping_add(1);
+    let summary = EffectSummary {
+        id: id.clone(),
+        attribute: attribute.clone(),
+        fixture_count: input.fixture_ids.len(),
+        waveform: input.parameters.waveform,
+        speed_hz: input.parameters.speed_hz,
+        size: input.parameters.size,
+    };
+    engine.effects.insert(id, RunningEffect {
+        summary: summary.clone(),
+        fixture_ids: input.fixture_ids,
+        attribute,
+        parameters: input.parameters,
+        started_at: tokio::time::Instant::now(),
+        activation_order: engine.activation_order,
+    });
+    drop(engine);
+    publish(&state, "effects.updated").await;
+    Ok(Json(summary))
+}
+
+async fn stop_effect(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
+    let removed = {
+        let mut engine = state.engine.write().await;
+        let existed = engine.effects.remove(&id).is_some();
+        if existed { engine.layers.remove_owner(&format!("effect:{}", id)); }
+        existed
+    };
+    if !removed { return Err(ApiError::not_found("Effect not found")); }
+    publish(&state, "effects.updated").await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// One monotonic 30 Hz clock updates every active effect. Effects only write their
+/// declared attributes into their own layer; cue playback and programmer layers
+/// continue to run and are resolved together when a universe snapshot is built.
+async fn effect_clock(engine: Arc<RwLock<EngineState>>, events: broadcast::Sender<String>) {
+    let mut ticker = tokio::time::interval(Duration::from_millis(33));
+    loop {
+        ticker.tick().await;
+        let mut state = engine.write().await;
+        if state.effects.is_empty() { continue; }
+        let active = state.effects.values().cloned().collect::<Vec<_>>();
+        for effect in active {
+            let elapsed = effect.started_at.elapsed().as_secs_f64();
+            let count = effect.fixture_ids.len();
+            for (index, fixture_id) in effect.fixture_ids.iter().enumerate() {
+                let Some(fixture) = state.fixtures.get(fixture_id).cloned() else { continue; };
+                if !fixture.channels.iter().any(|channel| channel.attribute == effect.attribute) { continue; }
+                let Ok(value) = effects::evaluate(effect.parameters, elapsed, index, count) else { continue; };
+                let key = AttributeKey::new(fixture_id.clone(), effect.attribute.clone());
+                let _ = state.layers.upsert(key, format!("effect:{}", effect.summary.id), Contribution {
+                    source: LayerSource::Effect,
+                    priority: 40,
+                    activation_order: effect.activation_order,
+                    blend: BlendMode::Replace,
+                    value: value as i16,
+                });
+            }
+        }
+        drop(state);
+        let _ = events.send("dmx.updated".into());
+    }
 }
 
 async fn list_universes(State(state): State<AppState>) -> Json<Vec<UniverseSnapshot>> {
