@@ -20,6 +20,8 @@ The implementation direction is to borrow operational concepts from grandMA3, Da
 - SQLite persistence with additive schema migrations through version 6.
 - Fixture patching with universe/address validation and overlap rejection.
 - Fixture groups and persistent Selection Grid positions.
+- Fixture deletion transactionally cleans group membership, scenes, cue data, preset source values and grid coordinates.
+- Fixture personality edits remap saved scene/cue channel values by semantic attribute and prune preset attributes that the revised personality no longer supports.
 - Scene snapshots, cue sequences, sparse cue tracking and GO/BACK/PAUSE/RESUME/STOP.
 - Attribute-layer resolution with owner-aware contributions, HTP/LTP behavior and Replace/Add/Multiply blending.
 - Programmer, playback and effect contributions resolve independently; clearing the programmer reveals the underlying playback.
