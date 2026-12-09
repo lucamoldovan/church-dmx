@@ -107,3 +107,24 @@ Sunday Mode is a separate operator layout over the same stable executors and pla
 9. Integrate and verify the exact DMX output transport.
 
 Do not skip the engine/persistence slices to build a decorative busking screen first.
+
+
+## Busking quality-of-life controls
+
+The first production busking release should include these high-value controls after the core layer and playback semantics are stable:
+
+- **Programmer snapshots:** a small bank of saved temporary programmer looks that can be recalled into the programmer or activated as a timed live look. This is ideal for worship moments that need a quick return to a known state.
+- **Speed masters:** tap-tempo BPM controls that can drive selected chases/effects, with a rate multiplier and explicit phase-resync behavior. A playback should declare whether it follows a speed master or its own timing.
+- **Busking fade master:** a configurable transition time applied when calling palettes or intensity looks, so a color or position change can be snapped or faded without consuming a cue playback.
+- **Playback fader modes:** distinguish playback intensity, effect size, effect speed and rate control. The UI must label the active fader function; a generic fader should never silently change meaning.
+- **Blind/preparation mode:** allow cue/effect/programmer edits to be previewed without changing the live output. The engine should maintain a separate preview state and only commit it after an explicit action.
+- **Attribute-level release:** clear only selected fixture attributes or one effect instance, revealing the next eligible layer underneath.
+
+These are deliberately staged. Programmer snapshots and speed masters are high-value busking features; blind editing and advanced fader modes should follow once the engine supports isolated preview and robust playback ownership.
+
+## Reference material
+
+- grandMA3 User Manual — presets and preset references: https://help.malighting.com/grandMA3/2.5/HTML/presets.html
+- ChamSys MagicQ Manual — Live Programming (Busking): https://docs.chamsys.co.uk/magicq/1.9.9.x/manual/busking.html
+- Daslight 5 — live mixer, FX engines, scene priorities, BPM and touch control: https://www.daslight.com/en/daslight5
+- QLC+ v5 — Virtual Console pages, widgets, operation/edit modes and external controls: https://docs.qlcplus.org/v5/virtual-console
