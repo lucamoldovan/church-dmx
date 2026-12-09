@@ -85,17 +85,15 @@ function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const [nextStatus, nextFixtures, nextScenes, nextUniverses, nextEffects, nextGroups] = await Promise.all([
-        api.status(), api.fixtures(), api.scenes(), api.universes(), api.effects(), api.groups()
-      ]);
-      setStatus(nextStatus);
-      setFixtures(nextFixtures);
-      setScenes(nextScenes);
-      setUniverses(nextUniverses);
-      setEffects(nextEffects);
-      setGroups(nextGroups);
-      setMaster(Math.round(nextStatus.master * 100));
-      setSelectedId(current => nextFixtures.some(f => f.id === current) ? current : (nextFixtures[0]?.id ?? ""));
+      const snapshot = await api.snapshot();
+      setStatus(snapshot.status);
+      setFixtures(snapshot.fixtures);
+      setScenes(snapshot.scenes);
+      setUniverses(snapshot.universes);
+      setEffects(snapshot.effects);
+      setGroups(snapshot.groups);
+      setMaster(Math.round(snapshot.status.master * 100));
+      setSelectedId(current => snapshot.fixtures.some(f => f.id === current) ? current : (snapshot.fixtures[0]?.id ?? ""));
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not reach the lighting engine.");
