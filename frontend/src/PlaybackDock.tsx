@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, Pause, Play, Square } from "lucide-react";
+import { ArrowDown, Bookmark, ChevronLeft, ChevronRight, Pause, Play, Square, Zap } from "lucide-react";
 import { api } from "./api";
 import type { CueSequenceSummary, Scene, SequencePlaybackState } from "./types";
 
@@ -14,10 +14,22 @@ interface PlaybackDockProps {
   onError: (message: string) => void;
 }
 
-const initialSlots: Slot[] = Array.from({ length: 8 }, (_, index) => ({
+const PAGE_SIZE = 8;
+const PAGE_COUNT = 4;
+const initialSlots: Slot[] = Array.from({ length: PAGE_SIZE * PAGE_COUNT }, (_, index) => ({
   assignment: "",
   label: `EXEC ${101 + index}`
 }));
+
+function readLevels(): Record<string, number> {
+  try {
+    const saved = window.localStorage.getItem("kavora.executor-levels.v1");
+    if (!saved) return {};
+    const parsed = JSON.parse(saved) as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(parsed).filter(([, value]) => typeof value === "number" && Number.isFinite(value))
+      .map(([id, value]) => [id, Math.max(0, Math.min(100, Number(value)))]));
+  } catch { return {}; }
+}
 
 export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onError }: PlaybackDockProps) {
   const [slots, setSlots] = useState<Slot[]>(() => {
@@ -25,15 +37,23 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
       const saved = window.localStorage.getItem("kavora.executor-bank.v1");
       if (saved) {
         const parsed = JSON.parse(saved) as Slot[];
-        if (Array.isArray(parsed) && parsed.length === 8 && parsed.every(slot => typeof slot.assignment === "string" && typeof slot.label === "string")) return parsed;
+        if (Array.isArray(parsed) && (parsed.length === 8 || parsed.length === PAGE_SIZE * PAGE_COUNT)
+          && parsed.every(slot => slot && typeof slot.assignment === "string" && typeof slot.label === "string")) {
+          return initialSlots.map((fallback, index) => ({ ...fallback, ...(parsed[index] ?? {}), label: fallback.label }));
+        }
       }
     } catch { /* Start with an empty executor bank when saved preferences are unavailable. */ }
     return initialSlots;
   });
+  const [page, setPage] = useState(() => {
+    try { return Math.max(0, Math.min(PAGE_COUNT - 1, Number(window.localStorage.getItem("kavora.executor-page.v1")) || 0)); }
+    catch { return 0; }
+  });
   const [busySlot, setBusySlot] = useState<number | null>(null);
   const [playback, setPlayback] = useState<Record<string, SequencePlaybackState | null>>({});
   const [feedback, setFeedback] = useState("PLAYBACK READY");
-  const [levels, setLevels] = useState<Record<string, number>>({});
+  const [levels, setLevels] = useState<Record<string, number>>(readLevels);
+  const [flashing, setFlashing] = useState<Record<string, boolean>>({});
 
   function levelFor(id: string) { return levels[id] ?? 100; }
 
@@ -48,14 +68,34 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
     }
   }
 
+  async function setFlash(id: string, enabled: boolean) {
+    if (flashing[id] === enabled) return;
+    setFlashing(current => ({ ...current, [id]: enabled }));
+    try {
+      await api.setSequenceFlash(id, enabled);
+      setFeedback(enabled ? `FLASH · ${sequences.find(item => item.id === id)?.name ?? "SEQUENCE"}` : "FLASH RELEASED");
+    } catch (error) {
+      setFlashing(current => ({ ...current, [id]: false }));
+      const message = error instanceof Error ? error.message : "FLASH COMMAND FAILED";
+      setFeedback(`ERROR · ${message}`);
+      onError(message);
+    }
+  }
+
   const assignedSequences = useMemo(
     () => [...new Set(slots.flatMap(slot => slot.assignment.startsWith("sequence:") ? [slot.assignment.slice(9)] : []))],
     [slots]
   );
 
   useEffect(() => {
-    try { window.localStorage.setItem("kavora.executor-bank.v1", JSON.stringify(slots)); } catch { /* Playback remains usable without local preference storage. */ }
+    try { window.localStorage.setItem("kavora.executor-bank.v1", JSON.stringify(slots)); } catch { /* Executor assignments remain usable without local storage. */ }
   }, [slots]);
+  useEffect(() => {
+    try { window.localStorage.setItem("kavora.executor-page.v1", String(page)); } catch { /* Page selection is a local convenience. */ }
+  }, [page]);
+  useEffect(() => {
+    try { window.localStorage.setItem("kavora.executor-levels.v1", JSON.stringify(levels)); } catch { /* Fader positions remain usable without local storage. */ }
+  }, [levels]);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,6 +110,15 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
   }, [assignedSequences.join("|")]);
 
   function assign(index: number, assignment: Assignment) {
+    if (assignment.startsWith("sequence:") && slots.some((slot, slotIndex) => slotIndex !== index && slot.assignment === assignment)) {
+      setFeedback("SEQUENCE ALREADY ASSIGNED · ONE EXECUTOR PER SEQUENCE");
+      return;
+    }
+    const previous = slots[index]?.assignment;
+    if (previous.startsWith("sequence:") && previous !== assignment) {
+      const previousId = previous.slice(9);
+      if (flashing[previousId]) void setFlash(previousId, false);
+    }
     setSlots(current => current.map((slot, i) => i === index ? { ...slot, assignment } : slot));
   }
 
@@ -87,6 +136,7 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
       } else if (assignment.startsWith("sequence:")) {
         const id = assignment.slice(9);
         const sequence = sequences.find(item => item.id === id);
+        if (action === "stop" && flashing[id]) await setFlash(id, false);
         const next = await api.sequenceTransport(id, action);
         setPlayback(current => ({ ...current, [id]: next }));
         setFeedback(`${action.toUpperCase()} · ${sequence?.name ?? "SEQUENCE"} · EXEC ${101 + index}`);
@@ -101,14 +151,20 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
     }
   }
 
+  const visibleSlots = slots.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   return <section className="playback-dock" aria-label="Playback executors">
     <div className="playback-dock-head">
-      <div className="playback-dock-title"><span className="playback-live-dot"/><strong>PLAYBACK</strong><small>EXECUTOR BANK · PAGE 1</small></div>
+      <div className="playback-dock-title"><span className="playback-live-dot"/><strong>PLAYBACK</strong><small>EXECUTOR BANK · PAGE {page + 1}</small></div>
       <div className="playback-dock-feedback">{feedback}</div>
-      <div className="playback-dock-page">BANK 1 · 8 EXECUTORS</div>
+      <div className="playback-dock-page">
+        <button aria-label="Previous executor page" disabled={page === 0} onClick={() => setPage(current => Math.max(0, current - 1))}><ChevronLeft size={13}/></button>
+        <span>PAGE {page + 1} / {PAGE_COUNT}</span>
+        <button aria-label="Next executor page" disabled={page === PAGE_COUNT - 1} onClick={() => setPage(current => Math.min(PAGE_COUNT - 1, current + 1))}><ChevronRight size={13}/></button>
+      </div>
     </div>
     <div className="playback-executors">
-      {slots.map((slot, index) => {
+      {visibleSlots.map((slot, localIndex) => {
+        const index = page * PAGE_SIZE + localIndex;
         const isScene = slot.assignment.startsWith("scene:");
         const id = slot.assignment.startsWith("scene:") ? slot.assignment.slice(6) : slot.assignment.startsWith("sequence:") ? slot.assignment.slice(9) : "";
         const sequenceState = id ? playback[id] : null;
@@ -136,6 +192,12 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
               <button disabled={!slot.assignment || busySlot !== null} onClick={() => void execute(index, "back")} title="Previous cue"><ArrowDown size={12}/></button>
               <button disabled={!slot.assignment || busySlot !== null} onClick={() => void execute(index, sequenceState?.paused ? "resume" : "pause")} title={sequenceState?.paused ? "Resume" : "Pause"}>{sequenceState?.paused ? <Play size={12}/> : <Pause size={12}/>}</button>
               <button disabled={!slot.assignment || busySlot !== null} onClick={() => void execute(index, "stop")} title="Stop sequence"><Square size={11}/></button>
+              <button className={flashing[id] ? "executor-flash active" : "executor-flash"} disabled={!sequenceState?.current_cue_number} title="Hold to flash; release to restore playback"
+                onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); void setFlash(id, true); }}
+                onPointerUp={() => void setFlash(id, false)}
+                onPointerCancel={() => void setFlash(id, false)}
+                onPointerLeave={() => void setFlash(id, false)}
+                onBlur={() => void setFlash(id, false)}><Zap size={11}/><span>FLASH</span></button>
             </>}
           </div>
           <div className="executor-state">{isScene ? "SCENE RECALL" : sequenceState?.paused ? "PAUSED" : sequenceState?.current_cue_number ? `CUE ${sequenceState.current_cue_number}` : slot.assignment ? "READY" : "NOT ASSIGNED"}</div>
