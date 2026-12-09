@@ -1,4 +1,4 @@
-use crate::model::{CueRecord, CueSequence, CueSequenceSummary, CueSummary, Fixture, FixtureGroup, SceneRecord, SceneSummary};
+use crate::model::{CueRecord, CueSequence, CueSequenceSummary, CueSummary, Fixture, FixtureGroup, SceneRecord, SceneSummary, ShowFile};
 use anyhow::Context;
 use sqlx::{sqlite::{SqliteConnectOptions, SqlitePoolOptions}, Row, SqlitePool};
 use std::str::FromStr;
@@ -239,6 +239,59 @@ pub async fn insert_scene(pool: &SqlitePool, scene: &SceneRecord) -> anyhow::Res
     Ok(())
 }
 
+pub async fn load_scenes(pool: &SqlitePool) -> anyhow::Result<Vec<SceneRecord>> {
+    let rows = sqlx::query("SELECT id,name,created_at,values_json FROM scenes ORDER BY created_at")
+        .fetch_all(pool).await?;
+    rows.into_iter().map(|row| {
+        let raw: String = row.try_get("values_json")?;
+        Ok(SceneRecord {
+            id: row.try_get("id")?, name: row.try_get("name")?,
+            created_at: row.try_get("created_at")?,
+            values: serde_json::from_str(&raw).context("invalid scene values JSON")?,
+        })
+    }).collect()
+}
+
+pub async fn replace_show(pool: &SqlitePool, show: &ShowFile) -> anyhow::Result<()> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM cues").execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM cue_sequences").execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM scenes").execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM fixture_groups").execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM fixtures").execute(&mut *tx).await?;
+
+    for fixture in &show.fixtures {
+        sqlx::query("INSERT INTO fixtures (id,name,universe,address,channels_json) VALUES (?,?,?,?,?)")
+            .bind(&fixture.id).bind(&fixture.name).bind(fixture.universe as i64)
+            .bind(fixture.address as i64).bind(serde_json::to_string(&fixture.channels)?)
+            .execute(&mut *tx).await?;
+    }
+    for scene in &show.scenes {
+        sqlx::query("INSERT INTO scenes (id,name,created_at,values_json) VALUES (?,?,?,?)")
+            .bind(&scene.id).bind(&scene.name).bind(&scene.created_at)
+            .bind(serde_json::to_string(&scene.values)?).execute(&mut *tx).await?;
+    }
+    for group in &show.groups {
+        sqlx::query("INSERT INTO fixture_groups (id,name,fixture_ids_json,created_at,updated_at) VALUES (?,?,?,?,?)")
+            .bind(&group.id).bind(&group.name).bind(serde_json::to_string(&group.fixture_ids)?)
+            .bind(&group.created_at).bind(&group.updated_at).execute(&mut *tx).await?;
+    }
+    for sequence in &show.sequences {
+        sqlx::query("INSERT INTO cue_sequences (id,name,created_at,updated_at) VALUES (?,?,?,?)")
+            .bind(&sequence.sequence.id).bind(&sequence.sequence.name)
+            .bind(&sequence.sequence.created_at).bind(&sequence.sequence.updated_at)
+            .execute(&mut *tx).await?;
+        for cue in &sequence.cues {
+            sqlx::query("INSERT INTO cues (id,sequence_id,cue_number,name,fade_seconds,created_at,values_json) VALUES (?,?,?,?,?,?,?)")
+                .bind(&cue.id).bind(&cue.sequence_id).bind(cue.cue_number as i64)
+                .bind(&cue.name).bind(cue.fade_seconds).bind(&cue.created_at)
+                .bind(serde_json::to_string(&cue.values)?).execute(&mut *tx).await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 pub async fn load_scene_summaries(pool: &SqlitePool) -> anyhow::Result<Vec<SceneSummary>> {
     let rows = sqlx::query("SELECT id,name,created_at FROM scenes ORDER BY created_at DESC").fetch_all(pool).await?;
     rows.into_iter().map(|row| Ok(SceneSummary {
@@ -394,6 +447,46 @@ mod tests {
         let groups = load_groups(&pool).await.unwrap();
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].fixture_ids, vec!["right"]);
+    }
+
+    #[tokio::test]
+    async fn show_replacement_is_transactional_and_restores_all_show_data() {
+        let pool = test_pool().await;
+        initialize(&pool).await.unwrap();
+        insert_fixture(&pool, &fixture("old", 1)).await.unwrap();
+        let now = "2026-12-09T20:00:00Z".to_string();
+        let show = ShowFile {
+            format: "kavora-show".into(), version: 1, exported_at: now.clone(),
+            fixtures: vec![fixture("new", 20)],
+            scenes: vec![SceneRecord {
+                id: "scene".into(), name: "Welcome".into(), created_at: now.clone(),
+                values: std::collections::HashMap::from([("new".into(), vec![90])]),
+            }],
+            groups: vec![FixtureGroup {
+                id: "group".into(), name: "Front".into(), fixture_ids: vec!["new".into()],
+                created_at: now.clone(), updated_at: now.clone(),
+            }],
+            sequences: vec![ShowSequenceFile {
+                sequence: CueSequence {
+                    id: "sequence".into(), name: "Service".into(),
+                    created_at: now.clone(), updated_at: now.clone(),
+                },
+                cues: vec![CueRecord {
+                    id: "cue".into(), sequence_id: "sequence".into(), cue_number: 1,
+                    name: "Open".into(), fade_seconds: 1.5, created_at: now,
+                    values: std::collections::HashMap::from([("new".into(), vec![Some(90)])]),
+                }],
+            }],
+        };
+        replace_show(&pool, &show).await.unwrap();
+        let fixtures = load_fixtures(&pool).await.unwrap();
+        let scenes = load_scenes(&pool).await.unwrap();
+        let groups = load_groups(&pool).await.unwrap();
+        let sequences = list_sequences(&pool).await.unwrap();
+        assert_eq!(fixtures.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), vec!["new"]);
+        assert_eq!(scenes[0].name, "Welcome");
+        assert_eq!(groups[0].name, "Front");
+        assert_eq!(sequences[0].cue_count, 1);
     }
 
     #[tokio::test]
