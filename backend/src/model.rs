@@ -35,7 +35,7 @@ impl FixtureInput {
         if self.address + self.channels.len() - 1 > 512 { return Err(ApiError::bad_request("Fixture extends beyond DMX channel 512")); }
         for channel in &self.channels {
             if channel.name.trim().is_empty() { return Err(ApiError::bad_request("Channel names cannot be empty")); }
-            if !matches!(channel.attribute.as_str(), "dimmer"|"red"|"green"|"blue"|"white"|"pan"|"tilt"|"shutter"|"other") {
+            if !matches!(channel.attribute.as_str(), "dimmer"|"intensity"|"red"|"green"|"blue"|"white"|"amber"|"uv"|"cyan"|"magenta"|"lime"|"warm_white"|"cold_white"|"pan"|"pan_fine"|"tilt"|"tilt_fine"|"shutter"|"gobo"|"prism"|"focus"|"zoom"|"iris"|"color_wheel"|"control"|"other") {
                 return Err(ApiError::bad_request(format!("Unsupported channel attribute: {}", channel.attribute)));
             }
         }
