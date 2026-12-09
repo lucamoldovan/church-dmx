@@ -614,6 +614,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn cue_sheet_update_and_delete_are_scoped_to_the_parent_sequence() {
+        let pool = test_pool().await;
+        initialize(&pool).await.unwrap();
+        let now = "2026-12-09T20:00:00Z".to_string();
+        let sequence = CueSequence {
+            id: "sequence-a".into(), name: "Service".into(),
+            created_at: now.clone(), updated_at: now.clone(),
+        };
+        insert_sequence(&pool, &sequence).await.unwrap();
+        let cue = CueRecord {
+            id: "cue-a".into(), sequence_id: sequence.id.clone(), cue_number: 1,
+            name: "Open".into(), fade_seconds: 2.0, created_at: now,
+            values: std::collections::HashMap::new(),
+        };
+        insert_cue(&pool, &cue).await.unwrap();
+
+        assert!(!update_cue(&pool, "wrong-sequence", "cue-a", "Wrong", 1.0).await.unwrap());
+        assert!(update_cue(&pool, "sequence-a", "cue-a", "Warm wash", 3.5).await.unwrap());
+        let updated = load_cues(&pool, "sequence-a").await.unwrap();
+        assert_eq!(updated[0].name, "Warm wash");
+        assert_eq!(updated[0].fade_seconds, 3.5);
+
+        assert!(!delete_cue(&pool, "wrong-sequence", "cue-a").await.unwrap());
+        assert!(delete_cue(&pool, "sequence-a", "cue-a").await.unwrap());
+        assert!(load_cues(&pool, "sequence-a").await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn cue_sequences_persist_sparse_tracked_cues_and_delete_atomically() {
         let pool = test_pool().await;
         initialize(&pool).await.unwrap();
