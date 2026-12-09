@@ -333,10 +333,11 @@ async fn export_show(State(state): State<AppState>) -> Result<Json<ShowFile>, Ap
         let cues = store::load_cues(&state.pool, &summary.id).await.map_err(ApiError::internal)?;
         sequence_files.push(ShowSequenceFile { sequence, cues });
     }
+    let grid_positions = grid::load_or_seed(&state.pool, &fixtures).await?;
     Ok(Json(ShowFile {
         format: "kavora-show".into(), version: 1,
         exported_at: chrono::Utc::now().to_rfc3339(),
-        fixtures, scenes, groups, sequences: sequence_files,
+        fixtures, grid_positions, scenes, groups, sequences: sequence_files,
     }))
 }
 
