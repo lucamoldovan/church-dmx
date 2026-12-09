@@ -83,7 +83,6 @@ function App() {
   const [profileName, setProfileName] = useState(profiles[0].name);
   const [activeTab, setActiveTab] = useState<"fixtures" | "universes">("fixtures");
   const [activeWorkspace, setActiveWorkspace] = useState<"sunday" | "builder">("sunday");
-  const [focusSection, setFocusSection] = useState<string | null>(null);
   const [activeDestination, setActiveDestination] = useState<ConsoleDestination>("live");
   const [effects, setEffects] = useState<EffectSummary[]>([]);
   const [effectWaveform, setEffectWaveform] = useState<EffectWaveform>("sine");
@@ -181,12 +180,6 @@ function App() {
       socket?.close();
     };
   }, [refresh]);
-
-  useEffect(() => {
-    if (activeWorkspace !== "builder" || !focusSection) return;
-    window.requestAnimationFrame(() => document.getElementById(focusSection)?.scrollIntoView({ behavior: "smooth", block: "start" }));
-    setFocusSection(null);
-  }, [activeWorkspace, focusSection]);
 
   useEffect(() => {
     if (!selectedSequenceId) {
@@ -480,17 +473,14 @@ function App() {
     <main className="app-shell">
       <ConsoleNavigation active={activeDestination} onNavigate={destination => {
         setActiveDestination(destination);
-        if (destination === "live") { setActiveWorkspace("sunday"); return; }
         setActiveWorkspace("builder");
         if (destination === "dmx") setActiveTab("universes");
         if (destination === "patch") setActiveTab("fixtures");
-        const section = ({ desk: "simple-desk-panel", patch: "fixture-panel", grid: "selection-grid-panel", programmer: "programmer-panel", cues: "sequences-panel", looks: "scenes-panel", effects: "effects-panel", dmx: "fixture-panel" } as const)[destination];
-        setFocusSection(section);
       }}/>
       <section className="workspace console-workspace">
         <ConsoleTopBar
-          title={activeWorkspace === "sunday" ? "Live" : "Show Control"}
-          subtitle={activeWorkspace === "sunday" ? "PLAYBACK / BUSKING" : "PROGRAMMING / PATCH / PLAYBACK"}
+          title={({ live: "Live", desk: "Simple Desk", patch: "Patch", grid: "Fixture Grid", programmer: "Programmer", cues: "Sequences", looks: "Scenes", effects: "Effects", dmx: "DMX Output" } as const)[activeDestination]}
+          subtitle={({ live: "PLAYBACK / BUSKING", desk: "DIRECT CHANNEL CONTROL", patch: "FIXTURE PATCH / PROFILE MANAGEMENT", grid: "FIXTURE SELECTION / SPATIAL LAYOUT", programmer: "ATTRIBUTE PROGRAMMING", cues: "CUE STACKS / TRACKED PLAYBACK", looks: "SCENES / PALETTES", effects: "LIVE EFFECTS / PHASERS", dmx: "UNIVERSE MONITORING" } as const)[activeDestination]}
           online={!!status}
           transport={status?.transport ?? "offline"}
           master={master}
@@ -501,7 +491,7 @@ function App() {
         />
         {error && <div className="error-banner"><AlertTriangle size={17}/><span>{error}</span><button onClick={() => setError("")}>Dismiss</button></div>}
 
-        <div className="content console-content">
+        <div className={`content console-content console-view-${activeDestination}`}>
           {activeWorkspace === "sunday" ? (
             <div className="sunday-workspace">
               <section className="hero-panel">
