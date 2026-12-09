@@ -565,7 +565,7 @@ function App() {
 
           <SimpleDesk fixtures={fixtures} universes={universes} scenes={scenes} groups={groups} selectedIds={selectedIds} onSelectionChange={ids => { setSelectedIds(ids); if (ids[0]) setSelectedId(ids[0]); }} onRefresh={() => void refresh()} fadeSeconds={fade} onFadeChange={setFade} blackout={!!status?.blackout} onBlackout={() => { if (status) void run(() => api.blackout(!status.blackout)); }}/>
           <div id="selection-grid-panel"><SelectionGrid fixtures={fixtures} selectedIds={selectedIds} onSelectionChange={ids => { setSelectedIds(ids); if (ids[0]) setSelectedId(ids[0]); }}/></div>
-          <div id="programmer-panel"><ProgrammerPanel fixtures={fixtures} selectedIds={selectedIds} onApplied={() => void refresh()}/></div>
+          <div id="programmer-panel"><ProgrammerPanel fixtures={fixtures} selectedIds={selectedIds}/></div>
           <PresetsPanel fixtures={fixtures} selectedIds={selectedIds} onApplied={() => void refresh()}/>
 
           <section className="panel" id="fixture-panel">
