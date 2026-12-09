@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Activity, AlertTriangle, AudioLines, CircleHelp, Download, Lightbulb, Plus,
+  Activity, AlertTriangle, Aperture, CircleHelp, Download, Lightbulb, Plus,
   Power, Radio, RefreshCw, Save, SlidersHorizontal, Trash2, Upload, Users, Zap, X
 } from "lucide-react";
 import { api } from "./api";
@@ -390,7 +390,7 @@ function App() {
   return (
     <main className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><AudioLines size={21}/></div><div><strong>KAVORA</strong><span>LIGHTING CONTROL</span></div></div>
+        <div className="brand"><div className="brand-mark"><Aperture size={21}/></div><div><strong>KAVORA</strong><span>LIGHTING CONTROL</span></div></div>
         <div className="side-label">WORKSPACES</div>
         <button className={activeWorkspace === "sunday" ? "nav-item active" : "nav-item"} onClick={() => setActiveWorkspace("sunday")}><Zap size={17}/> Sunday Mode</button>
         <button className={activeWorkspace === "builder" ? "nav-item active" : "nav-item"} onClick={() => setActiveWorkspace("builder")}><SlidersHorizontal size={17}/> Show Builder</button>
