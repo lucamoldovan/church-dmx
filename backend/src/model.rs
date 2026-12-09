@@ -74,13 +74,15 @@ pub struct BlackoutInput { pub enabled: bool }
 pub struct EngineStatus {
     pub status: String,
     pub transport: String,
+    pub output_state: String,
+    pub frame_count: u64,
     pub blackout: bool,
     pub master: f32,
     pub fixture_count: usize,
     pub universe_count: usize,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct UniverseSnapshot { pub universe: u16, pub values: Vec<u8> }
 
 pub struct ApiError { pub status: StatusCode, pub message: String }
