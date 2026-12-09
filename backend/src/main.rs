@@ -3,6 +3,7 @@ mod store;
 mod engine;
 pub mod busking;
 pub mod effects;
+pub mod output;
 
 use axum::{
     extract::{Path, State, ws::{Message, WebSocket, WebSocketUpgrade}},
@@ -16,6 +17,7 @@ use futures_util::{SinkExt, StreamExt};
 use model::*;
 use busking::{default_behavior, AttributeKey, BlendMode, Contribution, LayerSource, LayerStore};
 use effects::{EffectParameters, EffectSummary, StartEffectInput};
+use output::{DmxOutput, SimulatorOutput};
 use sqlx::SqlitePool;
 use std::{collections::{HashMap, HashSet}, net::SocketAddr, sync::Arc, time::Duration};
 use tokio::sync::{broadcast, RwLock};
@@ -47,6 +49,7 @@ struct EngineState {
     layers: LayerStore,
     activation_order: u64,
     effects: HashMap<String, RunningEffect>,
+    output: SimulatorOutput,
     blackout: bool,
     master: f32,
     fade_generation: u64,
@@ -70,6 +73,7 @@ async fn main() -> anyhow::Result<()> {
         layers: LayerStore::default(),
         activation_order: 0,
         effects: HashMap::new(),
+        output: SimulatorOutput::default(),
         blackout: false,
         master: 1.0,
         fade_generation: 0,
@@ -78,7 +82,7 @@ async fn main() -> anyhow::Result<()> {
     for fixture in &initial_fixtures { seed_fixture_layers(&mut engine, fixture); }
     let (events, _) = broadcast::channel(128);
     let state = AppState { pool, engine: Arc::new(RwLock::new(engine)), events };
-    tokio::spawn(effect_clock(state.engine.clone(), state.events.clone()));
+    tokio::spawn(engine_frame_loop(state.engine.clone(), state.events.clone()));
 
     let app = Router::new()
         .route("/api/health", get(health))
@@ -150,8 +154,14 @@ async fn health(State(state): State<AppState>) -> Json<EngineStatus> {
     let engine = state.engine.read().await;
     let universes = engine.fixtures.values().map(|f| f.universe).collect::<std::collections::HashSet<_>>();
     Json(EngineStatus {
-        status: "ok".into(), transport: "simulator".into(), blackout: engine.blackout,
-        master: engine.master, fixture_count: engine.fixtures.len(), universe_count: universes.len(),
+        status: "ok".into(),
+        transport: engine.output.transport_name().into(),
+        output_state: "simulator_running".into(),
+        frame_count: engine.output.frame_count(),
+        blackout: engine.blackout,
+        master: engine.master,
+        fixture_count: engine.fixtures.len(),
+        universe_count: universes.len(),
     })
 }
 
@@ -344,12 +354,11 @@ async fn stop_effect(State(state): State<AppState>, Path(id): Path<String>) -> R
 /// One monotonic 30 Hz clock updates every active effect. Effects only write their
 /// declared attributes into their own layer; cue playback and programmer layers
 /// continue to run and are resolved together when a universe snapshot is built.
-async fn effect_clock(engine: Arc<RwLock<EngineState>>, events: broadcast::Sender<String>) {
+async fn engine_frame_loop(engine: Arc<RwLock<EngineState>>, events: broadcast::Sender<String>) {
     let mut ticker = tokio::time::interval(Duration::from_millis(33));
     loop {
         ticker.tick().await;
         let mut state = engine.write().await;
-        if state.effects.is_empty() { continue; }
         let active = state.effects.values().cloned().collect::<Vec<_>>();
         for effect in active {
             let elapsed = effect.started_at.elapsed().as_secs_f64();
@@ -368,6 +377,11 @@ async fn effect_clock(engine: Arc<RwLock<EngineState>>, events: broadcast::Sende
                 });
             }
         }
+        let fixtures = resolved_fixtures(&state);
+        let frames = engine::snapshots(&fixtures, state.master, state.blackout);
+        if let Err(output_error) = state.output.send_frame(&frames) {
+            error!("simulator output rejected a frame: {}", output_error);
+        }
         drop(state);
         let _ = events.send("dmx.updated".into());
     }
@@ -375,8 +389,7 @@ async fn effect_clock(engine: Arc<RwLock<EngineState>>, events: broadcast::Sende
 
 async fn list_universes(State(state): State<AppState>) -> Json<Vec<UniverseSnapshot>> {
     let engine = state.engine.read().await;
-    let fixtures = resolved_fixtures(&engine);
-    Json(engine::snapshots(&fixtures, engine.master, engine.blackout))
+    Json(engine.output.latest_frames().to_vec())
 }
 
 async fn list_scenes(State(state): State<AppState>) -> Result<Json<Vec<SceneSummary>>, ApiError> {
