@@ -548,3 +548,41 @@ button:disabled{cursor:not-allowed;opacity:.42}
  .playback-executors{grid-template-columns:repeat(8,minmax(125px,1fr))}
 }
 @media(max-height:760px){.playback-dock{padding:4px 7px 5px}.playback-executor{padding:3px;gap:3px}.executor-controls button{height:23px}.console-topbar{min-height:58px;flex-basis:58px}}
+
+
+/* Pool and patch presentation: compact console objects, not promotional cards. */
+.console-content .scene-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:4px}
+.console-content .scene-card{min-width:0;min-height:75px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:1fr auto;align-items:center;gap:4px;padding:7px;background:#171d22;border:1px solid #39434c;border-radius:1px;box-shadow:none}
+.console-content .scene-card:hover{border-color:#78838c;background:#1d252c}
+.console-content .scene-symbol{display:none}
+.console-content .scene-info{grid-column:1;grid-row:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.console-content .scene-info strong{font:700 9px var(--mono);letter-spacing:.25px;color:#d9dfe4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.console-content .scene-info small{font:7px var(--mono);color:#727e88;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.console-content .scene-card .recall-button{grid-column:2;grid-row:1/3;min-width:40px;height:42px;border-radius:1px;background:#293b31;border:1px solid #52755e;color:#a6e2b9;font:800 9px var(--mono)}
+.console-content .scene-card .icon-button{grid-column:1;grid-row:2;justify-self:start;width:22px;height:18px;border-radius:1px}
+.console-content .fixture-layout{display:grid;grid-template-columns:minmax(190px,245px) minmax(0,1fr);gap:0;border:1px solid #303840;background:#0d1114}
+.console-content .fixture-list{max-height:calc(100vh - 270px);overflow:auto;border-right:1px solid #303840;background:#0a0e11;padding:3px}
+.console-content .fixture-item{width:100%;min-height:43px;display:flex;align-items:center;gap:8px;padding:5px 7px;background:transparent;border:1px solid transparent;border-radius:0;text-align:left;color:#c5cdd4}
+.console-content .fixture-item:hover{background:#171d22}
+.console-content .fixture-item.selected{background:#20272d;border-color:#4b5964}
+.console-content .fixture-avatar{width:22px;height:22px;display:grid;place-items:center;background:#252d34;color:#d0b46a;border-radius:0}
+.console-content .fixture-meta{min-width:0;display:flex;flex-direction:column;gap:3px}
+.console-content .fixture-meta strong{font:700 9px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.console-content .fixture-meta small{font:7px var(--mono);color:#74818b}
+.console-content .fixture-editor{min-width:0;padding:10px 12px}
+.console-content .fixture-title{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:9px;margin-bottom:8px;border-bottom:1px solid #303840}
+.console-content .fixture-title h4{font:700 12px var(--mono);margin:0 0 4px;color:#e0e5e9}
+.console-content .fixture-title span{font:8px var(--mono);color:#7b8791}
+.console-content .channel-control{display:grid;grid-template-columns:minmax(130px,190px) minmax(90px,1fr);align-items:center;gap:7px;padding:5px 0;border-bottom:1px solid #222a30}
+.console-content .channel-control .channel-top{display:flex;justify-content:space-between;gap:8px}
+.console-content .channel-control .channel-top span{font:8px var(--mono);color:#aab4bd}
+.console-content .channel-control .channel-top strong{font:9px var(--mono);color:#e2c36e}
+.console-content .channel-control input{width:100%;accent-color:#d6b45e}
+.console-content .channel-control .range-labels{display:none}
+.console-content .sequence-tabs{display:flex;gap:3px;overflow-x:auto;border-bottom:1px solid #333d46;padding-bottom:5px}
+.console-content .sequence-tab{border-radius:1px;background:#171d22;border:1px solid #39434c;color:#aeb8c1;padding:7px 10px;min-width:110px;text-align:left}
+.console-content .sequence-tab.active{background:#29352f;border-color:#63816b;color:#d8f0df}
+.console-content .sequence-tab span{display:block;font:700 8px var(--mono)}
+.console-content .sequence-tab small{display:block;margin-top:3px;font:7px var(--mono);color:#82908a}
+.console-nav-bottom{font-size:7px;letter-spacing:.6px}
+@media(max-width:720px){.console-content .fixture-layout{grid-template-columns:1fr}.console-content .fixture-list{max-height:190px;border-right:0;border-bottom:1px solid #303840}.console-content .channel-control{grid-template-columns:1fr}.console-content .scene-grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}}
