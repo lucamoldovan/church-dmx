@@ -325,6 +325,27 @@ fn validate_show_file(show: &ShowFile) -> Result<(), ApiError> {
             }
         }
     }
+    if let Some(presets) = &show.presets {
+        if presets.len() > 512 { return Err(ApiError::bad_request("Show file contains too many presets")); }
+        let mut preset_ids = HashSet::new();
+        let mut preset_names = HashSet::new();
+        for preset in presets {
+            if !preset_ids.insert(&preset.id) || !preset_names.insert(preset.name.to_ascii_lowercase()) {
+                return Err(ApiError::bad_request("Show file contains duplicate preset IDs or names"));
+            }
+            let validated = validate_preset(PresetInput {
+                name: preset.name.clone(), family: preset.family.clone(), values: preset.values.clone(),
+            }, preset.id.clone(), preset.created_at.clone(), preset.updated_at.clone())?;
+            for (fixture_id, attributes) in &validated.values {
+                let fixture = fixtures.get(fixture_id).ok_or_else(|| ApiError::bad_request(format!("Preset references missing fixture {}", fixture_id)))?;
+                for attribute in attributes.keys() {
+                    if !fixture.channels.iter().any(|channel| channel.attribute == *attribute) {
+                        return Err(ApiError::bad_request(format!("Preset attribute {} is not patched on fixture {}", attribute, fixture.name)));
+                    }
+                }
+            }
+        }
+    }
     Ok(())
 }
 
@@ -340,6 +361,7 @@ async fn export_show(State(state): State<AppState>) -> Result<Json<ShowFile>, Ap
         store::load_groups(&state.pool),
         store::list_sequences(&state.pool)
     ).map_err(ApiError::internal)?;
+    let presets = store::load_presets(&state.pool).await.map_err(ApiError::internal)?;
     let mut sequence_files = Vec::with_capacity(sequences.len());
     for summary in sequences {
         let sequence = store::load_sequence(&state.pool, &summary.id).await.map_err(ApiError::internal)?
@@ -351,7 +373,7 @@ async fn export_show(State(state): State<AppState>) -> Result<Json<ShowFile>, Ap
     Ok(Json(ShowFile {
         format: "kavora-show".into(), version: 1,
         exported_at: chrono::Utc::now().to_rfc3339(),
-        fixtures, grid_positions, scenes, groups, sequences: sequence_files,
+        fixtures, grid_positions, scenes, groups, sequences: sequence_files, presets: Some(presets),
     }))
 }
 
