@@ -101,6 +101,11 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
     () => [...new Set(slots.flatMap(slot => slot.assignment.startsWith("sequence:") ? [slot.assignment.slice(9)] : []))],
     [slots]
   );
+  const visibleSequences = useMemo(
+    () => [...new Set(slots.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+      .flatMap(slot => slot.assignment.startsWith("sequence:") ? [slot.assignment.slice(9)] : []))],
+    [slots, page]
+  );
 
   useEffect(() => {
     try { window.localStorage.setItem("kavora.executor-bank.v1", JSON.stringify(slots)); } catch { /* Executor assignments remain usable without local storage. */ }
@@ -114,9 +119,9 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
 
   useEffect(() => {
     let cancelled = false;
-    if (!assignedSequences.length) { setPlayback({}); return; }
+    if (!visibleSequences.length) { setPlayback({}); return; }
     const refreshPlayback = async () => {
-      const entries = await Promise.all(assignedSequences.map(async id => {
+      const entries = await Promise.all(visibleSequences.map(async id => {
         try { return [id, (await api.sequence(id)).playback] as const; }
         catch { return [id, null] as const; }
       }));
@@ -127,7 +132,7 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
     // another console surface. Keep executor lamps/readouts in sync with it.
     const timer = window.setInterval(() => void refreshPlayback(), 1000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [assignedSequences.join("|")]);
+  }, [visibleSequences.join("|")]);
 
   // Re-apply browser-saved fader positions when the dock mounts or a sequence
   // is assigned. Server playback state is intentionally in-memory.
