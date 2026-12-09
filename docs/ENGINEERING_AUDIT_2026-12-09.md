@@ -1,75 +1,100 @@
 # KAVORA engineering audit — 9 December 2026
 
-Branch audited: `feature/grandma-inspired-console`  
-Audit baseline: `f07e2244080212515c06e4636ac7cd155052dc30`  
-Follow-up implementation in this audit: per-sequence executor fader resolution and API/UI controls.
+Branch: `feature/grandma-inspired-console`  
+Verified checkpoint: `c185257ae06ea755f96865e356e2aa095f6c27f9`  
+CI run: [48414875989](https://github.com/lucamoldovan/church-dmx/actions/runs/48414875989)
 
 ## Executive summary
 
-KAVORA has a credible local-first prototype architecture: React/TypeScript operator surfaces, a Rust/Axum engine, SQLite persistence, an attribute-layer resolver, sparse cue tracking, a 30 Hz simulator frame loop, and a complete-frame output boundary. The current branch is not production-ready and must not be described as a commercial-console replacement or as capable of controlling physical fixtures.
+KAVORA now has a stronger operator-console foundation: a dark, dense console shell; dedicated workspaces; fixture selection and attribute programming; a persistent preset pool; tracked cue sequences; a four-page executor bank; sequence playback faders; momentary FLASH; and a deterministic effects parameter surface.
 
-The strongest architectural choice is the attribute ownership model. It gives the console a path toward independent programmers, playbacks, presets and effects without making UI components responsible for DMX arbitration. The most important next step is to finish the playback ownership model and persist the operator's show state before adding large amounts of new UI.
+The latest verified checkpoint passed both CI jobs: **50 Rust tests passed** and the frontend production build passed. That is a useful engineering checkpoint, not proof of correct output on real fixtures. KAVORA remains a simulator-only development console and must not be used as a physical lighting output system.
 
-## Verified baseline
+The implementation direction is to borrow operational concepts from grandMA3, Daslight 5 and QLC+—not to copy their assets or branding. KAVORA uses its own name, styling and component design.
 
-- GitHub Actions run 48411321220 completed successfully on the audit baseline.
-- Backend job: `cargo test --manifest-path backend/Cargo.toml` passed.
-- Frontend job: `npm install` and `npm run build` passed.
-- The backend's default bind address is loopback-only (`127.0.0.1:8787`).
-- The only output implementation is `SimulatorOutput`; the output trait accepts complete 512-slot universe frames.
-- The engine frame loop runs at approximately 30 Hz and resolves fixture attributes before producing simulator frames.
-- The current patch, scenes, groups, sequences, cues and typed preset pools use SQLite. Fixture grid positions have a separate additive migration.
-- Executor assignments, page selection and sequence fader positions are saved in browser localStorage, not in the show database.
+## Verified implementation
+
+### Engine and persistence
+
+- React + TypeScript frontend and Rust/Axum/Tokio backend.
+- SQLite persistence with additive schema migrations through version 5.
+- Fixture patching with universe/address validation and overlap rejection.
+- Fixture groups and persistent Selection Grid positions.
+- Scene snapshots, cue sequences, sparse cue tracking and GO/BACK/PAUSE/RESUME/STOP.
+- Attribute-layer resolution with owner-aware contributions, HTP/LTP behavior and Replace/Add/Multiply blending.
+- Programmer, playback and effect contributions resolve independently; clearing the programmer reveals the underlying playback.
+- A 30 Hz simulator frame loop emits complete 512-slot universe frames.
+- Show export/import includes patch, groups, scenes, sequences, cues, grid positions and optional preset data.
+- Older v1 show files without a preset field remain importable; their absence does not delete the separately stored preset pool.
+
+### Operator interface
+
+- Dedicated workspaces for Live, Simple Desk, Patch, Fixture Grid, Programmer, Sequences, Presets, Scenes, Effects and DMX Output.
+- Compact dark console visual language: graphite surfaces, fine separators, square controls, amber focus, green running state and red blackout/warnings.
+- 32 browser-local executor slots across four pages, with scene/sequence assignment.
+- Sequence executor controls: GO, BACK, PAUSE/RESUME, STOP, independent level and momentary FLASH.
+- Executor assignments, page selection and fader positions persist in browser localStorage. Fader positions are reapplied to the backend when a sequence is assigned or the operator console reconnects.
+- Programmer attribute controls include numeric entry, increment/decrement and a range fader.
+- Effects workspace exposes waveform, target group, attribute, speed, size, center, phase offset, fixture spread and square duty controls.
+- Preset Pool supports Dimmer, Position, Color, Beam, Focus and All families; presets are stored in SQLite and applied by semantic attribute matching rather than raw DMX channel offsets.
+
+### Playback fader safety
+
+- Sequence levels are applied to each owner's contribution before HTP/LTP arbitration. A fader therefore does not attenuate another playback's contribution.
+- The level scales dimmer/intensity channels, or RGB emitter channels only when a fixture has no dedicated intensity channel.
+- Pan, tilt, shutter, control and other non-intensity channels are not scaled by executor level.
+- Momentary FLASH uses a separate owner layer. The frontend serializes press/release requests and releases active FLASH when changing pages or unmounting the dock.
+- FLASH targets only fixtures actually referenced by cue data, rather than every patched fixture.
 
 ## Findings by severity
 
-### Critical — do not use as a physical lighting output yet
+### Critical — hardware/output readiness
 
-1. **No physical DMX transport exists.** There is no USB, Art-Net or sACN driver, interface discovery, output arming, transmission health state, or hardware-in-the-loop test. The simulator must remain visibly identified as a simulator.
-2. **No production output safety lifecycle exists.** The app has a master and blackout control, but no explicit arm/disarm workflow, transport-loss policy, stale-frame watchdog, or tested shutdown behavior.
+1. **No physical DMX transport exists.** There is no USB, Art-Net or sACN driver, interface discovery, network routing, output arming or hardware-in-the-loop test. The output transport is still `SimulatorOutput`.
+2. **No production output safety lifecycle exists.** There is no tested arm/disarm workflow, transport-loss policy, stale-frame watchdog, device-loss recovery or hardware shutdown behavior.
+3. **Do not assume blackout is a hardware safety interlock.** It currently affects simulator frame composition; hardware transport and fail-safe behavior have not been implemented or verified.
 
 ### High — playback and show reliability
 
-3. **Playback ownership is not yet fully executor-scoped.** Sequence owners are keyed by sequence ID, while the executor assignment is stored per browser. Assigning the same sequence to two executor slots does not create two independent playback instances. Scene recall still uses one shared owner (`playback:scene`), so multiple independent scene playbacks are not supported.
-4. **Executor configuration is not show-persistent.** Eight assignments are saved only in one browser profile. There are four browser-local pages (32 slots) and momentary sequence FLASH, but no server-side executor IDs/layouts, Temp/Release, crossfade, or Sunday layout publish workflow.
-5. **Playback fader state is not persistent across server restart.** The sequence level introduced in this pass is held in the in-memory layer store. The fader defaults to full after a server restart.
-6. **Cue timing is incomplete.** Cue-level fade exists, but per-attribute timing, delay, follow/wait, cue parts, loops, tracking disable, and restart recovery are not complete.
-7. **Show import spans separate persistence operations.** The main show replacement is transactional, but grid-position replacement is performed afterward. A failure during grid save could leave imported show data and grid layout out of sync. This needs one transaction boundary or a staged import/rollback.
-8. **No automated API integration or restart-recovery tests are present in CI.** Current checks are compile/build and Rust unit tests; they do not prove the full REST/WebSocket/persistence workflow.
+4. **Playback is not fully executor-instance scoped.** A sequence is owned by sequence ID, not by a stable executor instance ID. The UI prevents assigning the same sequence twice to avoid shared transport/fader state, but independent instances of the same sequence are not supported. Scene recalls still use a shared owner.
+5. **Executor layouts are browser-local, not show-persistent.** The 32-slot bank and four pages are stored in localStorage. They are not stored in SQLite or included in show files, so they do not follow a show to another operator machine.
+6. **Playback fader values are not persisted by the server.** Browser preferences restore them when a sequence is assigned or the UI reconnects; a new browser profile or cleared local storage returns to full level.
+7. **FLASH is implemented, but Temp/Release and crossfade are not.** FLASH is a momentary intensity override. It does not yet provide the full set of professional executor modes.
+8. **Cue timing is incomplete.** Cue-level fade exists, but per-attribute timing, delay, follow/wait, cue parts, loops, tracking disable and restart recovery remain missing.
+9. **Show import is not one transaction across every subsystem.** The SQLite replacement is transactional, but Selection Grid positions are replaced in a separate operation afterward. A failure during grid save could leave show data and grid layout out of sync.
+10. **Automated API integration and restart-recovery tests are missing.** CI currently runs frontend build and Rust unit tests; it does not exercise full REST/WebSocket workflows, browser reconnection, multi-hour playback or server restart recovery.
 
-### Medium — programmer, patch and effects
+### Medium — programmer, presets, fixture profiles and effects
 
-9. **Programmer interaction is slider-centric.** Encoder-style attribute controls, active/inactive value state, Off, Blind, Preview, programmer parts, and an explicit programmer Store/Update workflow are missing.
-10. **Preset pools are now implemented at a basic absolute-value level.** Dimmer, Position, Color, Beam, Focus and All families are validated and persisted; compatible selected fixtures receive semantic attribute values through the programmer layer. Recipe/reference semantics, per-fixture transforms, preset references in cues and preset playback remain missing.
-11. **Fixture profiles are starter/manual channel maps.** A reusable profile library with modes, channel-function ranges, 16-bit attribute pairing, wheel ranges, capabilities, versioning and import/export is missing.
-12. **Effects need a complete authoring and playback workflow.** The engine has supported waveform evaluation and safety filtering, but a full phaser editor, editable curves, phase spread/grouping controls, BPM/tap-tempo workflow, stackable effect racks, and reusable effect templates are incomplete.
-13. **The UI still needs a consistency pass.** Several layout rules are appended as successive CSS override sections. Consolidate the stylesheet into workspace/component sections, add visual regression coverage, and test the console at the intended operator display resolutions.
-14. **WebSocket messages are event labels, not versioned state deltas.** The frontend generally refreshes the complete snapshot after events. This is acceptable for the current scale but should evolve toward typed/versioned updates and explicit reconnect resynchronization.
+11. **Programmer controls are encoder-style numeric controls, not physical encoders.** Active/inactive value state, Off, Blind, Preview, programmer parts, attribute clear and store/update workflows remain incomplete.
+12. **Preset pools are absolute-value palettes, not full recipes.** The current implementation stores values by source fixture and semantic attribute, averages source fixture values when applying a group palette, and applies compatible attributes to selected targets. Per-fixture transforms, reference/recipe semantics, preset references in cues, timing and preset faders are not implemented.
+13. **Fixture profiles remain starter/manual channel maps.** A reusable profile library with manufacturer/model/modes, channel-function ranges, 16-bit coarse/fine pairing, wheel ranges, capabilities, versioning and import/export is missing.
+14. **Effects are not yet a full phaser system.** The engine supports deterministic sine, triangle, saw, square, step and seeded-random waveforms, with basic center/phase/spread/duty controls and safe-attribute filtering. Multi-step phaser editing, curves, direction, width, wings, blocks, shuffle, tap tempo/BPM sync, effect stacks and reusable templates remain missing.
+15. **The stylesheet needs consolidation.** Several later workspace/component rules are appended as override sections. Consolidate them into clear component/workspace sections and add screenshot regression checks at the intended operator display resolutions.
+16. **WebSocket messages are event labels, not versioned state deltas.** The frontend generally refreshes the complete snapshot after events. This is acceptable at current scale but should evolve toward typed/versioned updates and explicit reconnect resynchronization.
+17. **The backend entry point remains too monolithic.** `main.rs` owns most API handlers and engine coordination. Continue extracting playback, preset, fixture-profile and API modules without changing the engine's ownership guarantees.
 
-## Implemented in this audit pass
+## Engineering risks and audit notes
 
-- Added per-owner playback level state to the attribute layer store.
-- Applied each sequence owner's level to its own replacement contribution **before** HTP/LTP arbitration. This avoids the common incorrect implementation where a post-merge fader attenuates unrelated playbacks on the same attribute.
-- Added a validated `PUT /api/sequences/{id}/level` endpoint and frontend API client.
-- Added a compact sequence executor fader to the playback dock.
-- Preserved the sequence fader setting across Stop/Go in the current server process; deleting the sequence clears its fader setting.
-- Added unit coverage for independent owner levels and level reset semantics.
-- Added a persistent SQLite preset pool with family validation, CRUD endpoints, cross-fixture attribute matching, a dedicated Presets workspace, and optional backward-compatible show-file export/import.
-
-This is the first slice of a proper executor model, not the finished executor system. It currently gives one fader per sequence owner, not one independent instance per executor slot; the UI prevents assigning the same sequence twice. Scene executors do not yet have faders. Sequence fader values are kept in browser preferences and reapplied to the in-memory backend on assignment/load. The fader scales dimmer/intensity, or RGB emitter channels only on fixtures without a dedicated intensity channel; it deliberately does not scale pan, tilt, shutter, or control attributes. Momentary FLASH has a separate owner layer and serialized press/release requests.
+- The preset family validator and patch-reference validator must remain aligned with the channel vocabulary. Adding a new attribute requires updating the model, UI labels, preset-family rules, effect safety rules and tests together.
+- Attribute layers are keyed by fixture ID and semantic attribute. Fixtures with repeated channels of the same attribute or complex multi-cell personalities need a richer channel-function model.
+- The current preset apply behavior is a palette abstraction. It deliberately does not preserve independent per-fixture offsets when applying to a different target group.
+- The current executor bank is a browser-local operator surface. Do not describe it as a show-file executor layout until server-side persistence is implemented.
+- The backend binds to loopback by default. LAN exposure requires an explicit deployment decision and appropriate access controls.
 
 ## Required next implementation order
 
-1. **Complete playback instances:** stable executor IDs, independent instances even when the same sequence is assigned twice, per-instance levels, GO/BACK/PAUSE/RESUME/STOP, Flash/Temp/Release, executor pages, and server-side assignment persistence.
-2. **Persist show/operator data:** versioned show schema for presets and executor layouts, transactional import/export, automatic backup/restore points, and restart-recovery tests.
-3. **Extend typed preset pools:** recipe/reference values, group/fixture recipes, per-fixture transforms, preset references in cues, recall timing, and clear/update/merge semantics.
-4. **Upgrade the programmer:** encoder banks, active/inactive state, clear/off, blind/preview, programmer parts and fixture attribute families.
-5. **Finish cue/sequence editing:** cue timing, tracking controls, cue parts, sequence settings, and robust transport state.
-6. **Finish effects/phasers:** deterministic clock tests, phase/width/direction/spread, beat sync/tap tempo, stacked effects, templates and safe attribute filtering.
-7. **Refine fixture profiles and patching:** channel functions/ranges, fine channels, modes, reusable profiles, duplicate/auto-address, and stronger import validation.
-8. **Consolidate the visual system:** consistent panel headers, tables/pools, encoder/fader styling, focus states, touch targets, responsive console layouts and screenshot regression checks.
-9. **Only then integrate hardware transports:** first identify the exact USB adapter model; implement and verify its documented protocol. Add Art-Net/sACN with explicit network/interface configuration and output arming.
+1. **Executor instances and show persistence:** stable executor IDs, server-side layouts/pages, independent playback instances, saved faders and show-file integration.
+2. **Complete executor modes:** Flash/Temp/Release semantics, fader behavior for scenes and presets, crossfade and safe release on every transport transition.
+3. **Programmer model:** active/inactive layers, Off, Blind, Preview, clear selected attribute, programmer parts and capability-aware attribute controls.
+4. **Sequence sheet:** editable cue numbers/names/timing, follow/wait, cue parts, tracking controls and restart recovery.
+5. **Preset recipes:** selective/global presets, references/recipes, per-fixture transforms, update/merge/overwrite and cue references.
+6. **Fixture profiles:** manufacturer/model/modes, channel functions, 16-bit attributes, wheel ranges, profile import/export and patch tools.
+7. **Phaser/effects:** multi-step editing, width/direction/wings/blocks/shuffle, tap tempo/BPM, stacked effects and reusable templates.
+8. **Transactional show lifecycle:** include grid positions in the same import transaction, backups, restore points and recovery UX.
+9. **Visual quality:** consolidate CSS, resizable operator panes, clear fixture/attribute source indicators, keyboard navigation, focus states and screenshot regression coverage.
+10. **Hardware transports:** identify the exact USB adapter model first; implement and test its documented protocol. Add Art-Net/sACN with explicit interface/universe configuration, output arming and fault handling.
 
 ## Production acceptance gate
 
-Do not call KAVORA production-ready until show state survives restart, import is atomic, playback instances are independent, programmer/preset/cue/effect priority behavior is covered by tests, the simulator has a multi-hour soak test, and each physical transport has been tested against the actual adapter and fixtures.
+Do not call KAVORA production-ready until show state survives restart, show import is atomic across patch and grid data, playback instances are independent, programmer/preset/cue/effect priority behavior is covered by tests, the simulator passes a multi-hour soak test, and each physical transport has been tested against the actual adapter and fixtures.
