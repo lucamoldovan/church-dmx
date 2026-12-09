@@ -175,6 +175,8 @@ pub struct ShowFile {
     pub version: u32,
     pub exported_at: String,
     pub fixtures: Vec<Fixture>,
+    #[serde(default)]
+    pub grid_positions: Vec<crate::grid::GridPosition>,
     pub scenes: Vec<SceneRecord>,
     pub groups: Vec<FixtureGroup>,
     pub sequences: Vec<ShowSequenceFile>,
