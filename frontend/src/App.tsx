@@ -322,7 +322,7 @@ function App() {
 
   async function recordScene() {
     if (!sceneName.trim()) return;
-    await run(async () => { await api.recordScene(sceneName.trim()); setSceneName(""); });
+    await run(async () => { await api.recordScene(sceneName.trim(), selectedIds); setSceneName(""); });
   }
 
   async function exportShowFile() {
