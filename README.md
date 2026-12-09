@@ -1,6 +1,6 @@
-# Church DMX
+# KAVORA — Lighting Control
 
-A local-first, browser-operated DMX lighting controller for church production.
+A professional, local-first DMX lighting console for venues, live events and production teams.
 
 ## Implemented
 
