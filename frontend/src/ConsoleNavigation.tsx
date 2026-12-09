@@ -1,6 +1,6 @@
-import { Activity, Aperture, Boxes, CircleGauge, Command, Layers3, Lightbulb, Monitor, Radio, SlidersHorizontal, Sparkles, Zap } from "lucide-react";
+import { Activity, Aperture, Bookmark, Boxes, CircleGauge, Command, Layers3, Lightbulb, Monitor, Radio, SlidersHorizontal, Sparkles, Zap } from "lucide-react";
 
-export type ConsoleDestination = "live" | "desk" | "patch" | "grid" | "programmer" | "cues" | "looks" | "effects" | "dmx";
+export type ConsoleDestination = "live" | "desk" | "patch" | "grid" | "programmer" | "cues" | "looks" | "effects" | "dmx" | "presets";
 
 interface ConsoleNavigationProps {
   active: ConsoleDestination;
@@ -14,6 +14,7 @@ const destinations: { id: ConsoleDestination; label: string; icon: typeof Zap; s
   { id: "grid", label: "FIXTURE GRID", icon: Boxes, section: "selection-grid-panel" },
   { id: "programmer", label: "PROGRAMMER", icon: CircleGauge, section: "programmer-panel" },
   { id: "cues", label: "SEQUENCES", icon: Layers3, section: "sequences-panel" },
+  { id: "presets", label: "PRESETS", icon: Bookmark, section: "presets-panel" },
   { id: "looks", label: "SCENES", icon: Monitor, section: "scenes-panel" },
   { id: "effects", label: "EFFECTS", icon: Sparkles, section: "effects-panel" },
   { id: "dmx", label: "DMX OUTPUT", icon: Radio, section: "fixture-panel" }
