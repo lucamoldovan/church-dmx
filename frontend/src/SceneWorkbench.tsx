@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Copy, Play, RotateCcw, Save, Trash2, Zap } from "lucide-react";
 import { api } from "./api";
-import type { Fixture, Scene } from "./types";
+import type { Fixture, FixtureGroup, Scene } from "./types";
 
 interface Props {
   fixtures: Fixture[];
   scenes: Scene[];
+  groups: FixtureGroup[];
   selectedIds: string[];
   onSelectionChange: (ids: string[]) => void;
   onRefresh: () => void;
@@ -21,10 +22,11 @@ const groups = [
   { id: "position", label: "POSITION", attrs: ["pan", "pan_fine", "tilt", "tilt_fine"] },
   { id: "beam", label: "BEAM", attrs: ["shutter", "gobo", "prism", "focus", "zoom", "iris", "color_wheel"] }
 ];
-export function SceneWorkbench({ fixtures, scenes, selectedIds, onSelectionChange, onRefresh, fadeSeconds, onFadeChange, busy, onRecord, onDelete }: Props) {
+export function SceneWorkbench({ fixtures, scenes, groups: fixtureGroups, selectedIds, onSelectionChange, onRefresh, fadeSeconds, onFadeChange, busy, onRecord, onDelete }: Props) {
   const [name, setName] = useState("");
   const [activeScene, setActiveScene] = useState("");
   const [filter, setFilter] = useState("all");
+  const [groupSelection, setGroupSelection] = useState("all");
   const [message, setMessage] = useState("READY · PROGRAMMER ACTIVE");
   const [pending, setPending] = useState<string[]>([]);
   const [draftValues, setDraftValues] = useState<Record<string, number>>({});
@@ -89,7 +91,14 @@ export function SceneWorkbench({ fixtures, scenes, selectedIds, onSelectionChang
     } catch (error) { setMessage(error instanceof Error ? error.message : "SCENE RECALL FAILED"); }
   }
   function toggleFixture(id: string) {
+    setGroupSelection("selected");
     onSelectionChange(selectedIds.includes(id) ? selectedIds.filter(item => item !== id) : [...selectedIds, id]);
+  }
+  function selectGroup(value: string) {
+    setGroupSelection(value);
+    if (value === "all") onSelectionChange(fixtures.map(fixture => fixture.id));
+    else if (value === "selected") return;
+    else onSelectionChange(fixtureGroups.find(group => group.id === value)?.fixture_ids ?? []);
   }
   return <section className="scene-workbench">
     <div className="sw-toolbar">
@@ -118,7 +127,7 @@ export function SceneWorkbench({ fixtures, scenes, selectedIds, onSelectionChang
       <main className="sw-editor">
         <div className="sw-editor-head"><div><small>LIVE PROGRAMMER</small><strong>{selectedScene ? `Editing: ${selectedScene.name}` : "Fixture faders"}</strong><span>Build a look with the faders, then store a new scene or update the selected one.</span></div><div className="sw-editor-tools">
           <select value={filter} onChange={e => setFilter(e.target.value)}><option value="all">ALL ATTRIBUTES</option>{groups.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}</select>
-          <button onClick={() => onSelectionChange(fixtures.map(f => f.id))}>SELECT ALL</button><button onClick={() => onSelectionChange([])}>CLEAR</button><button onClick={() => void clearProgrammer()} disabled={busy}><RotateCcw size={12}/> CLEAR PROGRAMMER</button>
+          <label className="sw-group-select">GROUP <select value={groupSelection} onChange={event => selectGroup(event.target.value)}><option value="all">All fixtures</option><option value="selected">Current selection</option>{fixtureGroups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label><button onClick={() => { setGroupSelection("all"); onSelectionChange(fixtures.map(f => f.id)); }}>ALL</button><button onClick={() => { setGroupSelection("selected"); onSelectionChange([]); }}>CLEAR</button><button onClick={() => void clearProgrammer()} disabled={busy}><RotateCcw size={12}/> CLEAR PROGRAMMER</button>
         </div></div>
         <div className="sw-fixture-tabs">{visible.map(f => <button key={f.id} className={selectedIds.includes(f.id) ? "selected" : ""} onClick={() => toggleFixture(f.id)}><i/>{f.name}<small>U{f.universe} · {f.address}</small></button>)}</div>
         <div className="sw-fader-area">
@@ -141,7 +150,7 @@ export function SceneWorkbench({ fixtures, scenes, selectedIds, onSelectionChang
         <div className="sw-inspector-block"><span>SELECTED FIXTURES</span><strong>{selected.length} / {fixtures.length}</strong><small>{selected.length ? selected.map(f => f.name).join(" · ") : "No fixture selected"}</small></div>
         <div className="sw-inspector-block"><span>SCENE RECALL TIME</span><strong>{fadeSeconds.toFixed(1)} <small>SECONDS</small></strong><input type="range" min="0" max="15" step="0.5" value={Math.min(fadeSeconds,15)} onChange={e => onFadeChange(Number(e.target.value))}/></div>
         <div className="sw-inspector-block"><span>ACTIVE LOOK</span><strong>{scenes.find(s => s.id === activeScene)?.name ?? "LIVE PROGRAMMER"}</strong><small>Store the current output as a new scene, then recall it from the pool.</small></div>
-        <div className="sw-quick-actions"><button onClick={() => onSelectionChange(fixtures.filter(f => f.channels.some(c => c.attribute === "dimmer" || c.attribute === "intensity")).map(f => f.id))}>DIMMERS</button><button onClick={() => onSelectionChange(fixtures.filter(f => f.channels.some(c => ["red","green","blue","white"].includes(c.attribute))).map(f => f.id))}>COLOR FIXTURES</button><button onClick={() => onSelectionChange([])}>DESELECT ALL</button></div>
+        <div className="sw-quick-actions"><button onClick={() => { setGroupSelection("selected"); onSelectionChange(fixtures.filter(f => f.channels.some(c => c.attribute === "dimmer" || c.attribute === "intensity")).map(f => f.id)); }}>DIMMERS</button><button onClick={() => { setGroupSelection("selected"); onSelectionChange(fixtures.filter(f => f.channels.some(c => ["red","green","blue","white"].includes(c.attribute))).map(f => f.id)); }}>COLOR FIXTURES</button><button onClick={() => { setGroupSelection("selected"); onSelectionChange([]); }}>DESELECT ALL</button></div>
         <div className="sw-inspector-note">SCENE DATA IS CAPTURED FROM THE LIVE PROGRAMMER AT STORE TIME.</div>
       </aside>
     </div>
