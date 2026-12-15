@@ -105,6 +105,7 @@ function App() {
   const [sequenceDocument, setSequenceDocument] = useState<CueSequenceDocument | null>(null);
   const [sequencePlayback, setSequencePlayback] = useState<SequencePlaybackState | null>(null);
   const [sequenceLevel, setSequenceLevel] = useState(100);
+  const [sequenceLevels, setSequenceLevels] = useState<Record<string, number>>({});
   const [sequenceFlash, setSequenceFlash] = useState(false);
   const flashSequenceIdRef = useRef("");
   const [cueName, setCueName] = useState("");
@@ -442,9 +443,14 @@ function App() {
     });
   }
 
+  useEffect(() => {
+    setSequenceLevel(sequenceLevels[selectedSequenceId] ?? 100);
+  }, [selectedSequenceId, sequenceLevels]);
+
   async function applySequenceLevel(value: number) {
     setSequenceLevel(value);
     if (!selectedSequenceId) return;
+    setSequenceLevels(current => ({ ...current, [selectedSequenceId]: value }));
     try { await api.setSequenceLevel(selectedSequenceId, value / 100); }
     catch (e) { setError(e instanceof Error ? e.message : "Sequence level update failed."); }
   }
