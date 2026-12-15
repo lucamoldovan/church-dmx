@@ -438,7 +438,7 @@ button:disabled{cursor:not-allowed;opacity:.42}
 .console-content.console-view-grid>:not(#selection-grid-panel):not(#groups-panel):not(.command-console){display:none!important}
 .console-content.console-view-programmer>:not(#selection-grid-panel):not(#programmer-panel):not(.command-console){display:none!important}
 .console-content.console-view-cues>:not(#sequences-panel):not(.command-console){display:none!important}
-.console-content.console-view-looks>:not(#scenes-panel):not(#groups-panel):not(.command-console){display:none!important}
+.console-content.console-view-looks>:not(#scenes-panel):not(#groups-panel):not(.scene-workbench):not(.command-console){display:none!important}
 .console-content.console-view-effects>:not(#effects-panel):not(.command-console){display:none!important}
 .console-content.console-view-dmx>:not(#fixture-panel):not(.command-console){display:none!important}
 .console-content.console-view-presets>:not(#presets-panel):not(.command-console){display:none!important}
@@ -702,7 +702,7 @@ button:disabled{cursor:not-allowed;opacity:.42}
 
 
 /* KAVORA scene workbench — dedicated console surface inspired by Lightkey + Daslight. */
-.console-view-looks>:not(.scene-workbench):not(.command-console){display:none!important}
+.console-content.console-view-looks>:not(#scenes-panel):not(#groups-panel):not(.scene-workbench):not(.command-console){display:none!important}
 .console-view-looks>.scene-workbench{display:flex!important;grid-column:1/-1;min-width:0;width:100%;height:calc(100vh - 142px);min-height:570px;flex-direction:column;background:#11161b;border:1px solid #35404a;overflow:hidden}
 .scene-workbench{--sw-bg:#11161b;--sw-panel:#171e24;--sw-line:#303b45;--sw-muted:#81909b;--sw-text:#e5e9ec;--sw-accent:#d8b45d;color:var(--sw-text);font-family:Inter,system-ui,sans-serif}
 .sw-toolbar{height:48px;flex:0 0 48px;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 13px;background:#0b1014;border-bottom:1px solid var(--sw-line)}
@@ -725,3 +725,140 @@ button:disabled{cursor:not-allowed;opacity:.42}
 .sw-quick-actions{display:grid;gap:5px;padding:10px}.sw-quick-actions button{height:28px;background:#1b252d;border:1px solid #3a4650;color:#aebac2;text-align:left;padding:0 8px;font:7px var(--mono);letter-spacing:.4px}.sw-quick-actions button:hover{border-color:#b89a56;color:#fff}.sw-inspector-note{margin:auto 10px 10px;padding:9px;background:#0e151a;border:1px solid #2d3942;color:#788690;font:7px/1.6 var(--mono)}
 @media(max-width:1100px){.console-view-looks>.scene-workbench{height:auto;min-height:calc(100vh - 150px)}.sw-layout{grid-template-columns:205px minmax(0,1fr)}.sw-inspector{display:none}}
 @media(max-width:700px){.console-view-looks>.scene-workbench{min-height:calc(100vh - 130px)}.sw-layout{grid-template-columns:1fr;grid-template-rows:220px minmax(380px,1fr)}.sw-scene-pool{border-right:0;border-bottom:1px solid var(--sw-line)}.sw-scene-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}.sw-toolbar{padding:0 8px}.sw-product{min-width:0}.sw-toolbar-center{display:none}.sw-editor-head{align-items:flex-start;flex-direction:column}.sw-editor-tools{width:100%;flex-wrap:wrap}.sw-faders{min-height:168px}.sw-status span:last-child{display:none}}
+
+
+/* KAVORA UI direction: approachable Lightkey/Daslight-inspired workspace. */
+:root{
+  --bg:#101116;--surface:#191a22;--surface-2:#20212b;--surface-3:#282936;
+  --line:#30313e;--line-strong:#414253;--text:#f0eff7;--muted:#a3a2b3;--dim:#777789;
+  --accent:#a58bfa;--blue:#77b7ef;--green:#73c9a0;--red:#ed818c;
+}
+html,body,#root,.app-shell,.console-workspace{background:var(--bg);color:var(--text)}
+.console-nav-rail{background:#171821;border-color:#30313e}
+.console-brand-mark{border-radius:9px;background:#a58bfa;color:#171321}
+.console-nav-button{height:48px;border-radius:9px;color:#a6a5b5}
+.console-nav-button.active{background:#2b293b;border:1px solid #49425f;color:#e4dcff}
+.console-nav-button.active:before{display:none}
+.console-nav-button.active svg{color:#b6a2ff}
+.console-topbar{background:#191a22;border-color:#30313e;border-radius:0 0 12px 12px}
+.console-overline,.console-nav-caption{color:#8e8da1}
+.console-engine-state{color:#c3c2d0}
+.console-master input{accent-color:#a58bfa}
+.console-blackout{border-radius:9px}
+.console-refresh,.icon-button{border-radius:8px}
+.console-content{gap:12px;padding:14px}
+.console-content .panel,.console-content .simple-desk,.preset-workbench,.scene-workbench{
+  background:#191a22;border:1px solid #30313e;border-radius:12px;box-shadow:0 5px 18px #0002;
+}
+.console-content .panel{padding:14px}
+.console-content .panel-header{border-color:#30313e}
+.console-content .panel-header h3{color:#f0eff7;font-size:13px}
+.console-content .eyebrow{color:#a09eb4}
+.primary-button,.secondary-button,.recall-button,.cue-action,.tab,.sequence-tab,
+.console-content button,.console-content select,.console-content input:not([type=range]){
+  border-radius:8px;
+}
+.primary-button{background:#a58bfa;border-color:#b6a2ff;color:#171321}
+.primary-button:hover{background:#b9a7ff}
+.secondary-button{background:#252633;border-color:#414253;color:#deddea}
+.secondary-button:hover{background:#303141;border-color:#77708f}
+.console-content input:not([type=range]),.console-content select{
+  background:#12131a;border-color:#3a3b4b;color:#f0eff7;
+}
+.console-content input:focus,.console-content select:focus{outline:2px solid #a58bfa55;border-color:#a58bfa}
+.console-content input[type=range],.console-content .channel-control input{accent-color:#a58bfa}
+.console-content .fixture-layout{border:1px solid #343545;border-radius:10px;overflow:hidden;background:#171821}
+.console-content .fixture-list{background:#171821;border-color:#343545}
+.console-content .fixture-item{border-radius:8px}
+.console-content .fixture-item.selected{background:#302d43;border-color:#5d527e}
+.console-content .fixture-avatar,.console-content .scene-symbol{border-radius:8px;background:#302d43;color:#b9a6ff}
+.console-content .scene-grid{gap:8px}
+.console-content .scene-card{border:1px solid #373849;border-radius:10px;background:#22232e;padding:9px}
+.console-content .scene-card:hover{border-color:#8f7bd1;background:#292a38}
+.console-content .scene-card .recall-button{border-radius:8px;background:#302b45;border-color:#67578e;color:#d4c8ff}
+.console-content .sequence-tab{border-radius:8px;background:#22232e;border-color:#3a3b4b}
+.console-content .sequence-tab.active{background:#302b45;border-color:#7563a6;color:#e6ddff}
+.console-content .universe-card,.console-content .slot{border-radius:6px}
+.console-content .slot.filled{background:#34304a;border-color:#675a91;color:#d7caff}
+.console-content .error-banner{border-radius:9px}
+.console-content .command-console{border-radius:10px;background:#191a22;border-color:#414253}
+.console-content .group-pick{border-radius:8px}
+.console-content .preset-workbench{border-radius:10px;overflow:hidden}
+.console-content .preset-slot{border-radius:8px}
+.console-content .preset-slot.active{background:#302b45;box-shadow:inset 3px 0 #a58bfa}
+.console-content .programmer-attribute,.console-content .phaser-controls{border-radius:9px;background:#20212b;border-color:#373849}
+.console-content .programmer-encoder-row button,.console-content .programmer-encoder-value{border-radius:7px}
+.console-content .simple-desk{padding:14px;border-color:#30313e}
+.console-content .desk-fixture-row,.console-content .desk-channel-strip{border-radius:8px}
+.console-content .desk-blackout,.console-content .desk-danger{border-radius:8px}
+.console-content .desk-fixture-channel input{accent-color:#a58bfa}
+.console-content .scene-workbench{display:none!important}
+.console-content.console-view-looks>.scene-workbench{display:flex!important;grid-column:1/-1;min-width:0;width:100%;height:calc(100dvh - 116px);min-height:520px;flex-direction:column;overflow:hidden}
+.console-content.console-view-looks>#scenes-panel{display:none!important}
+.console-content.console-view-looks>#groups-panel{grid-column:1/-1}
+.console-content.console-view-groups>:not(#groups-panel):not(.command-console){display:none!important}
+.console-content.console-view-groups>#groups-panel{display:block!important;grid-column:1/-1;width:100%}
+.console-content.console-view-live>#programmer-panel{grid-column:1/-1;grid-row:auto}
+.console-content.console-view-programmer>:not(#programmer-panel):not(.command-console){display:none!important}
+.console-content.console-view-programmer>#programmer-panel{grid-column:1/-1}
+.console-content.console-view-programmer>#programmer-panel .panel{min-height:0}
+.sw-toolbar{background:#20212b;border-color:#373849}
+.sw-mark{border-radius:8px;background:#a58bfa;color:#171321;border:0}
+.sw-product strong{font:700 11px Inter,system-ui,sans-serif;letter-spacing:.1px}
+.sw-product small{font:8px Inter,system-ui,sans-serif;letter-spacing:.2px}
+.sw-layout{grid-template-columns:220px minmax(0,1fr)}
+.sw-scene-pool{background:#1b1c25;border-right:1px solid #373849}
+.sw-inspector{display:none!important}
+.sw-section-head{background:transparent;border-color:#373849}
+.sw-section-head small{font:8px Inter,system-ui,sans-serif;letter-spacing:.3px}
+.sw-section-head strong{font:650 12px Inter,system-ui,sans-serif;letter-spacing:0}
+.sw-record{padding:10px;border-color:#373849}
+.sw-record input{border-radius:8px;background:#12131a;border-color:#414253;color:#f0eff7;height:34px;font:10px Inter,system-ui,sans-serif}
+.sw-record button{border-radius:8px;background:#a58bfa;border:0;color:#171321;font:650 9px Inter,system-ui,sans-serif}
+.sw-scene{border-radius:9px;background:#252632;border-color:#393a4b}
+.sw-scene.active{background:#302b45;border-color:#8874c1;box-shadow:inset 3px 0 #a58bfa}
+.sw-scene-select{border-radius:8px}
+.sw-scene-name strong{font:600 10px Inter,system-ui,sans-serif}
+.sw-scene-name small{font:8px Inter,system-ui,sans-serif}
+.sw-scene-go{border-radius:7px;background:#302b45;border-color:#5e527e;color:#ded3ff}
+.sw-scene-delete{border-radius:7px}
+.sw-pool-foot{border-color:#373849;font:8px Inter,system-ui,sans-serif}
+.sw-editor{background:#191a22}
+.sw-editor-head{border-color:#373849}
+.sw-editor-head>div:first-child small{font:8px Inter,system-ui,sans-serif;letter-spacing:.3px}
+.sw-editor-head>div:first-child strong{font-size:14px;font-weight:650}
+.sw-editor-head>div:first-child span{font-size:9px}
+.sw-editor-tools select,.sw-editor-tools button{border-radius:8px;background:#252632;border-color:#414253;color:#deddea;font:8px Inter,system-ui,sans-serif}
+.sw-fixture-tabs{background:#20212b;border-color:#373849}
+.sw-fixture-tabs button{border-radius:8px;background:#282936;border-color:#414253;color:#d3d2df;font:9px Inter,system-ui,sans-serif}
+.sw-fixture-tabs button.selected{background:#302b45;border-color:#8874c1;color:#e6ddff}
+.sw-fixture-tabs button.selected i{background:#a58bfa;box-shadow:0 0 7px #a58bfa66}
+.sw-fader-area{padding:12px}
+.sw-fixture-bank{border-radius:10px;overflow:hidden;background:#20212b;border-color:#393a4b}
+.sw-bank-head{background:#282936;border-color:#393a4b}
+.sw-bank-head strong{font:650 10px Inter,system-ui,sans-serif}
+.sw-bank-head small{font:8px Inter,system-ui,sans-serif}
+.sw-faders{gap:7px;padding:10px}
+.sw-fader{width:62px;min-width:62px;border-radius:8px;background:#171821;border-color:#373849;padding:7px 4px}
+.sw-fader-value{border-radius:6px;background:#101116;border-color:#414253;color:#d7caff}
+.sw-fader-track{background:linear-gradient(90deg,transparent 48%,#454456 49%,#454456 51%,transparent 52%)}
+.sw-fader-track input{accent-color:#a58bfa}
+.sw-fader-track.gold input{accent-color:#a58bfa}
+.sw-fader>strong{font:650 8px Inter,system-ui,sans-serif;color:#deddea}
+.sw-fader>small{font:7px Inter,system-ui,sans-serif;color:#9695a8}
+.sw-status{background:#20212b;border-color:#373849;border-radius:0 0 10px 10px;font:8px Inter,system-ui,sans-serif}
+.sw-status span:first-child{color:#c5b4ff}
+@media(max-width:760px){
+ .console-content{padding:8px}
+ .console-content.console-view-looks>.scene-workbench{height:auto;min-height:calc(100dvh - 135px)}
+ .sw-layout{grid-template-columns:1fr;grid-template-rows:minmax(180px,auto) minmax(330px,1fr)}
+ .sw-scene-pool{border-right:0;border-bottom:1px solid #373849}
+ .sw-scene-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}
+ .sw-toolbar-center{display:none}
+ .sw-product{min-width:0}
+ .sw-editor-head{align-items:flex-start;flex-direction:column}
+ .sw-editor-tools{width:100%;flex-wrap:wrap}
+ .sw-faders{min-height:165px}
+ .sw-status span:last-child{display:none}
+ .console-content .show-file-panel{align-items:flex-start;flex-direction:column}
+}
