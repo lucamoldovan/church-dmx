@@ -22,10 +22,16 @@ export function PresetsPanel({ fixtures, selectedIds, onApplied }: Props) {
   const selectedPreset = presets.find(preset => preset.id === selectedPresetId) ?? null;
   const visiblePresets = useMemo(() => presets.filter(preset => preset.name.toLowerCase().includes(search.toLowerCase()) || preset.family.includes(search.toLowerCase())), [presets, search]);
 
-  async function refresh() {
+  async function refresh(preferredId?: string) {
     const next = await api.presets();
+    const selected = next.find(preset => preset.id === preferredId)
+      ?? next.find(preset => preset.id === selectedPresetId)
+      ?? next[0]
+      ?? null;
     setPresets(next);
-    setSelectedPresetId(current => next.some(preset => preset.id === current) ? current : (next[0]?.id ?? ""));
+    setSelectedPresetId(selected?.id ?? "");
+    setName(selected?.name ?? "");
+    setFamily(selected?.family ?? "color");
   }
   useEffect(() => { void refresh().catch(error => setFeedback(error instanceof Error ? error.message : "PRESET LOAD FAILED")); }, []);
 
@@ -51,8 +57,7 @@ export function PresetsPanel({ fixtures, selectedIds, onApplied }: Props) {
       if (!Object.keys(values).length) throw new Error("Selected fixtures do not expose attributes in this preset family.");
       const input = { name: name.trim(), family, values };
       const saved = overwrite && selectedPreset ? await api.updatePreset(selectedPreset.id, input) : await api.createPreset(input);
-      await refresh();
-      setSelectedPresetId(saved.id);
+      await refresh(saved.id);
       setFeedback(`${overwrite ? "UPDATED" : "STORED"} · ${saved.name.toUpperCase()} · ${Object.keys(values).length} FIXTURES`);
     } catch (error) { setFeedback(error instanceof Error ? error.message : "PRESET STORE FAILED"); }
     finally { setBusy(false); }
