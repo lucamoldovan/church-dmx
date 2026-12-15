@@ -233,7 +233,7 @@ export function SimpleDesk({
       <div className="desk-playback">
         <div className="desk-playback-title"><Zap size={14}/> CUE / SCENE PLAYBACK</div>
         {scenes.length ? scenes.map(scene => <button key={scene.id} className="desk-scene-go" onClick={async () => {
-          try { await api.recallScene(scene.id, fadeSeconds); setMessage(`GO · ${scene.name}`); onRefresh(); }
+          try { await api.clearProgrammer(); await api.recallScene(scene.id, fadeSeconds); setMessage(`GO · ${scene.name}`); onRefresh(); }
           catch (error) { setMessage(error instanceof Error ? error.message : "SCENE RECALL FAILED"); }
         }}><span>{scene.name}</span><b>GO</b></button>) : <span className="desk-empty-scenes">No scenes stored yet.</span>}
       </div>
