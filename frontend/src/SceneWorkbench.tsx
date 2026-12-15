@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Play, Save, Trash2, Zap } from "lucide-react";
 import { api } from "./api";
 import type { Fixture, Scene } from "./types";
@@ -27,9 +27,27 @@ export function SceneWorkbench({ fixtures, scenes, selectedIds, onSelectionChang
   const [filter, setFilter] = useState("all");
   const [message, setMessage] = useState("READY · PROGRAMMER ACTIVE");
   const [pending, setPending] = useState<string[]>([]);
+  const [draftValues, setDraftValues] = useState<Record<string, number>>({});
+  const draftRef = useRef<Record<string, number>>({});
   const selected = useMemo(() => fixtures.filter(f => selectedIds.includes(f.id)), [fixtures, selectedIds]);
   const visible = filter === "all" ? fixtures : fixtures.filter(f => f.channels.some(c => groups.find(g => g.id === filter)?.attrs.includes(c.attribute)));
-  async function setChannel(fixture: Fixture, index: number, value: number) {
+  useEffect(() => {
+    const next: Record<string, number> = {};
+    fixtures.forEach(fixture => fixture.channels.forEach((channel, index) => {
+      next[`${fixture.id}:${index}`] = channel.value;
+    }));
+    draftRef.current = next;
+    setDraftValues(next);
+  }, [fixtures]);
+  function changeDraft(fixture: Fixture, index: number, value: number) {
+    const key = `${fixture.id}:${index}`;
+    draftRef.current = { ...draftRef.current, [key]: value };
+    setDraftValues(draftRef.current);
+  }
+  async function commitChannel(fixture: Fixture, index: number) {
+    const key = `${fixture.id}:${index}`;
+    const value = draftRef.current[key] ?? fixture.channels[index].value;
+    if (value === fixture.channels[index].value) return;
     const key = fixture.id + ":" + index;
     setPending(current => current.includes(key) ? current : [...current, key]);
     try {
@@ -86,8 +104,8 @@ export function SceneWorkbench({ fixtures, scenes, selectedIds, onSelectionChang
             <div className="sw-faders">{fixture.channels.map((channel, index) => {
               const color = channel.attribute === "red" ? "red" : channel.attribute === "green" ? "green" : channel.attribute === "blue" ? "blue" : channel.attribute === "dimmer" || channel.attribute === "intensity" ? "gold" : "neutral";
               return <div className="sw-fader" key={index}>
-                <div className="sw-fader-value">{channel.value}</div>
-                <div className={`sw-fader-track ${color}`}><input aria-label={`${fixture.name} ${channel.name}`} type="range" min="0" max="255" value={channel.value} disabled={pending.includes(fixture.id + ":" + index)} onChange={e => void setChannel(fixture,index,Number(e.target.value))}/></div>
+                <div className="sw-fader-value">{draftValues[fixture.id + ":" + index] ?? channel.value}</div>
+                <div className={`sw-fader-track ${color}`}><input aria-label={`${fixture.name} ${channel.name}`} type="range" min="0" max="255" value={draftValues[fixture.id + ":" + index] ?? channel.value} disabled={pending.includes(fixture.id + ":" + index)} onChange={e => changeDraft(fixture,index,Number(e.target.value))} onPointerUp={() => void commitChannel(fixture,index)} onKeyUp={() => void commitChannel(fixture,index)} onBlur={() => void commitChannel(fixture,index)}/></div>
                 <strong>{channel.name}</strong><small>CH {String(fixture.address + index).padStart(3,"0")}</small>
               </div>;
             })}</div>
