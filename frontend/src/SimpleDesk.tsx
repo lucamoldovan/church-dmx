@@ -108,6 +108,17 @@ export function SimpleDesk({
     }
   }
 
+  async function clearProgrammer() {
+    setBusy(true);
+    try {
+      await api.clearProgrammer();
+      setMessage("PROGRAMMER CLEARED · PLAYBACK LAYERS VISIBLE");
+      onRefresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "PROGRAMMER CLEAR FAILED");
+    } finally { setBusy(false); }
+  }
+
   async function commitMixerLevel(value = mixerLevelRef.current) {
     const targets = mixerFixtures.flatMap(fixture => fixture.channels.map((channel, index) => ({
       fixture, index, channel
@@ -160,6 +171,7 @@ export function SimpleDesk({
           <span>s</span>
         </label>
         <button className="desk-danger" disabled={busy || !fixtures.length} onClick={() => void zeroAllChannels()}><RotateCcw size={13}/> ZERO ALL</button>
+        <button className="secondary-button" disabled={busy} onClick={() => void clearProgrammer()}>CLEAR PROGRAMMER</button>
         <button className={blackout ? "desk-blackout active" : "desk-blackout"} onClick={onBlackout}><Power size={14}/> BLACKOUT</button>
       </div>
 
