@@ -211,7 +211,7 @@ export function SimpleDesk({
               const value = universeValues[address - 1] ?? item?.value ?? 0;
               return <div className={item ? "desk-channel-strip patched" : "desk-channel-strip"} key={address}>
                 <div className="desk-channel-address">CH {address}</div>
-                {item ? <><strong title={item.fixture.name}>{item.fixture.name}</strong><small>{item.name}</small><input aria-label={`DMX channel ${address}`} type="range" min="0" max="255" value={value} value={drafts[item.fixture.id + ":" + item.channelIndex] ?? value} onChange={e => changeValue(item, Number(e.target.value))} onPointerUp={() => void setValue(item, draftsRef.current[item.fixture.id + ":" + item.channelIndex] ?? value)} onKeyUp={() => void setValue(item, draftsRef.current[item.fixture.id + ":" + item.channelIndex] ?? value)}/><b>{value}</b></> : <div className="desk-unpatched">UNPATCHED</div>}
+                {item ? <><strong title={item.fixture.name}>{item.fixture.name}</strong><small>{item.name}</small><input aria-label={`DMX channel ${address}`} type="range" min="0" max="255" value={drafts[item.fixture.id + ":" + item.channelIndex] ?? value} onChange={e => changeValue(item, Number(e.target.value))} onPointerUp={() => void setValue(item, draftsRef.current[item.fixture.id + ":" + item.channelIndex] ?? value)} onKeyUp={() => void setValue(item, draftsRef.current[item.fixture.id + ":" + item.channelIndex] ?? value)}/><b>{drafts[item.fixture.id + ":" + item.channelIndex] ?? value}</b></> : <div className="desk-unpatched">UNPATCHED</div>}
               </div>;
             })}
           </div>
