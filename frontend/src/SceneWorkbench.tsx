@@ -48,7 +48,6 @@ export function SceneWorkbench({ fixtures, scenes, selectedIds, onSelectionChang
     const key = `${fixture.id}:${index}`;
     const value = draftRef.current[key] ?? fixture.channels[index].value;
     if (value === fixture.channels[index].value) return;
-    const key = fixture.id + ":" + index;
     setPending(current => current.includes(key) ? current : [...current, key]);
     try {
       await api.setChannel(fixture.id, index, value);
