@@ -857,3 +857,34 @@ html,body,#root,.app-shell,.console-workspace{background:var(--bg);color:var(--t
  .sw-status span:last-child{display:none}
  .console-content .show-file-panel{align-items:flex-start;flex-direction:column}
 }
+
+
+/* Functional controls added in the Lightkey / Daslight workflow pass. */
+.sw-record .sw-update-button{background:#292a38;border:1px solid #5b5278;color:#d9ceff}
+.sw-record .sw-update-button:hover:not(:disabled){background:#343047;border-color:#9c88d8}
+.live-mixer-strip{display:grid;grid-template-columns:170px minmax(100px,1fr) 48px auto auto;align-items:center;gap:12px;padding:12px 14px;margin:0 0 12px;background:#20212b;border:1px solid #373849;border-radius:11px}
+.live-mixer-label strong,.live-mixer-label small{display:block}
+.live-mixer-label strong{font:650 10px Inter,system-ui,sans-serif;letter-spacing:.3px;color:#f0eff7}
+.live-mixer-label small{margin-top:4px;font:8px Inter,system-ui,sans-serif;color:#9695a8}
+.live-mixer-strip>input{width:100%;accent-color:#a58bfa}
+.live-mixer-value{font:700 12px Inter,system-ui,sans-serif;color:#d7caff;text-align:right}
+.live-mixer-strip .secondary-button{min-width:48px;min-height:30px;padding:0 9px;border-radius:8px;background:#292a38;border:1px solid #414253;color:#deddea;font:650 8px Inter,system-ui,sans-serif}
+.live-mixer-strip .secondary-button:hover{border-color:#8874c1;color:#fff}
+.sequence-executor{display:flex;align-items:center;gap:12px;padding:11px 12px;margin:10px 0;background:#20212b;border:1px solid #373849;border-radius:10px}
+.sequence-executor label{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px;flex:1;min-width:0}
+.sequence-executor label span{font:650 8px Inter,system-ui,sans-serif;color:#a3a2b3}
+.sequence-executor label strong{font:700 11px Inter,system-ui,sans-serif;color:#d7caff}
+.sequence-executor label input{grid-column:1/-1;width:100%;accent-color:#a58bfa}
+.sequence-flash{min-width:84px;height:40px;border-radius:9px;background:#2c293a;border:1px solid #645786;color:#ded3ff;font:750 10px Inter,system-ui,sans-serif;letter-spacing:.4px;touch-action:none}
+.sequence-flash.active{background:#a58bfa;border-color:#c0adff;color:#171321;box-shadow:0 0 18px #a58bfa55}
+.sequence-flash:disabled{opacity:.35}
+.preset-search{width:calc(100% - 20px);height:32px;margin:8px 10px;padding:0 9px;border-radius:8px;background:#12131a;border:1px solid #3a3b4b;color:#f0eff7;font:10px Inter,system-ui,sans-serif}
+.preset-search:focus{outline:2px solid #a58bfa55;border-color:#a58bfa}
+@media(max-width:760px){
+ .live-mixer-strip{grid-template-columns:minmax(0,1fr) auto auto;gap:8px;padding:10px}
+ .live-mixer-label{grid-column:1/-1}
+ .live-mixer-strip>input{grid-column:1}
+ .live-mixer-value{grid-column:2}
+ .live-mixer-strip .secondary-button{grid-row:3}
+ .sequence-executor{align-items:stretch}
+}
