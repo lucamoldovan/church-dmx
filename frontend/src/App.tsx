@@ -4,7 +4,6 @@ import {
   Power, Radio, Save, SlidersHorizontal, Trash2, Upload, Zap, X, Pencil
 } from "lucide-react";
 import { api } from "./api";
-import { SelectionGrid } from "./SelectionGrid";
 import { ProgrammerPanel } from "./ProgrammerPanel";
 import { PlaybackDock } from "./PlaybackDock";
 import { PresetsPanel } from "./PresetsPanel";
@@ -518,8 +517,8 @@ function App() {
       }}/>
       <section className="workspace console-workspace">
         <ConsoleTopBar
-          title={({ live: "Live", desk: "Simple Desk", patch: "Patch", grid: "Fixture Grid", programmer: "Programmer", cues: "Sequences", looks: "Scenes", effects: "Effects", dmx: "DMX Output", presets: "Presets" } as const)[activeDestination]}
-          subtitle={({ live: "PLAYBACK / BUSKING", desk: "DIRECT CHANNEL CONTROL", patch: "FIXTURE PATCH / PROFILE MANAGEMENT", grid: "FIXTURE SELECTION / SPATIAL LAYOUT", programmer: "ATTRIBUTE PROGRAMMING", cues: "CUE STACKS / TRACKED PLAYBACK", looks: "SCENES / LOOKS", effects: "LIVE EFFECTS / PHASERS", dmx: "UNIVERSE MONITORING", presets: "ATTRIBUTE PALETTES / PRESET POOL" } as const)[activeDestination]}
+          title={({ live: "Live", desk: "Faders", patch: "Patch", programmer: "Programmer", cues: "Sequences", looks: "Scenes", groups: "Groups", effects: "Effects", dmx: "DMX Output", presets: "Presets" } as const)[activeDestination]}
+          subtitle={({ live: "PLAYBACK / BUSKING", desk: "DIRECT CHANNEL CONTROL", patch: "FIXTURE PATCH / PROFILE MANAGEMENT", programmer: "FIXTURE CONTROLS", cues: "CUE STACKS / TRACKED PLAYBACK", looks: "SCENES / LOOKS", groups: "FIXTURE GROUPS", effects: "LIVE EFFECTS", dmx: "UNIVERSE MONITORING", presets: "PRESETS / PALETTES" } as const)[activeDestination]}
           online={!!status}
           transport={status?.transport ?? "offline"}
           master={master}
@@ -572,7 +571,6 @@ function App() {
           </section>
 
           <SimpleDesk fixtures={fixtures} universes={universes} scenes={scenes} groups={groups} selectedIds={selectedIds} onSelectionChange={ids => { setSelectedIds(ids); if (ids[0]) setSelectedId(ids[0]); }} onRefresh={() => void refresh()} fadeSeconds={fade} onFadeChange={setFade} blackout={!!status?.blackout} onBlackout={() => { if (status) void run(() => api.blackout(!status.blackout)); }}/>
-          <div id="selection-grid-panel"><SelectionGrid fixtures={fixtures} selectedIds={selectedIds} onSelectionChange={ids => { setSelectedIds(ids); if (ids[0]) setSelectedId(ids[0]); }}/></div>
           <div id="programmer-panel"><ProgrammerPanel fixtures={fixtures} selectedIds={selectedIds}/></div>
           <PresetsPanel fixtures={fixtures} selectedIds={selectedIds} onApplied={() => void refresh()}/>
 
@@ -660,12 +658,12 @@ function App() {
 
           <section className="panel" id="scenes-panel">
             <div className="panel-header"><div><span className="eyebrow">RECALLABLE LOOKS</span><h3>Scenes / playback</h3></div><div className="fade-control"><label htmlFor="fade">Fade</label><input id="fade" type="number" min="0" max="60" step="0.5" value={fade} onChange={e => setFade(Math.max(0, Math.min(60, Number(e.target.value))))}/><span>sec</span></div></div>
-            <div className="record-row"><input value={sceneName} onChange={e => setSceneName(e.target.value)} placeholder="Name this lighting look…" maxLength={64}/><button className="primary-button" disabled={busy || !sceneName.trim() || fixtures.length === 0} onClick={() => void recordScene()}><Save size={16}/> Store scene</button></div><div className="programmer-footnote">{selectedIds.length ? `STORE SCOPE · ${selectedIds.length} SELECTED FIXTURES` : "STORE SCOPE · ALL PATCHED FIXTURES (select fixtures in the grid to limit the scope)"}</div>
+            <div className="record-row"><input value={sceneName} onChange={e => setSceneName(e.target.value)} placeholder="Name this lighting look…" maxLength={64}/><button className="primary-button" disabled={busy || !sceneName.trim() || fixtures.length === 0} onClick={() => void recordScene()}><Save size={16}/> Store scene</button></div><div className="programmer-footnote">{selectedIds.length ? `STORE SCOPE · ${selectedIds.length} SELECTED FIXTURES` : "STORE SCOPE · ALL PATCHED FIXTURES (select fixtures in Patch or Groups to limit the scope)"}</div>
             {scenes.length === 0 ? <div className="empty-state compact">No scenes recorded. Set your fixture values and save your first look.</div> : <div className="scene-grid">{scenes.map(scene => <div className="scene-card" key={scene.id}><div className="scene-symbol"><Zap size={18}/></div><div className="scene-info"><strong>{scene.name}</strong><small>{new Date(scene.created_at).toLocaleString()}</small></div><button className="recall-button" disabled={busy} onClick={() => void run(() => api.recallScene(scene.id, fade))}>GO <span>→</span></button><button className="icon-button danger" title="Delete scene" onClick={() => { if (window.confirm(`Delete scene ${scene.name}?`)) void run(() => api.deleteScene(scene.id)); }}><Trash2 size={14}/></button></div>)}</div>}
           </section>
           <section className="panel" id="groups-panel">
             <div className="panel-header"><div><span className="eyebrow">FIXTURE SELECTION</span><h3>Groups</h3></div><span className="eyebrow">{groups.length} SAVED</span></div>
-            <div className="record-row"><input value={groupName} onChange={e => setGroupName(e.target.value)} placeholder="New group name…" maxLength={64}/><button className="secondary-button" disabled={!selectedIds.length} onClick={() => setGroupFixtureIds(selectedIds)}>USE GRID SELECTION</button><button className="primary-button" disabled={busy || !groupName.trim() || groupFixtureIds.length === 0} onClick={() => void createGroup()}><Plus size={15}/> Save group</button></div>
+            <div className="record-row"><input value={groupName} onChange={e => setGroupName(e.target.value)} placeholder="New group name…" maxLength={64}/><button className="secondary-button" disabled={!selectedIds.length} onClick={() => setGroupFixtureIds(selectedIds)}>USE CURRENT SELECTION</button><button className="primary-button" disabled={busy || !groupName.trim() || groupFixtureIds.length === 0} onClick={() => void createGroup()}><Plus size={15}/> Save group</button></div>
             <div className="group-pick-list">{fixtures.map(fixture => <label key={fixture.id} className="group-pick"><input type="checkbox" checked={groupFixtureIds.includes(fixture.id)} onChange={e => setGroupFixtureIds(current => e.target.checked ? [...current, fixture.id] : current.filter(id => id !== fixture.id))}/><span>{fixture.name}</span><small>U{fixture.universe} · {fixture.channels.length} ch</small></label>)}</div>
             {groups.length > 0 && <div className="scene-grid">{groups.map(group => <div className="scene-card" key={group.id}><div className="scene-symbol"><Lightbulb size={18}/></div><div className="scene-info"><strong>{group.name}</strong><small>{group.fixture_ids.length} fixtures</small></div><button className="recall-button" onClick={() => { setSelectedIds(group.fixture_ids); setSelectedId(group.fixture_ids[0] ?? ""); }}>SELECT</button><button className="icon-button danger" title="Delete group" onClick={() => { if (window.confirm(`Delete group ${group.name}?`)) void run(() => api.deleteGroup(group.id)); }}><Trash2 size={14}/></button></div>)}</div>}
           </section>
