@@ -496,6 +496,13 @@ pub async fn load_scene(pool: &SqlitePool, id: &str) -> anyhow::Result<Option<Sc
     }).transpose()
 }
 
+pub async fn update_scene(pool: &SqlitePool, scene: &SceneRecord) -> anyhow::Result<bool> {
+    let result = sqlx::query("UPDATE scenes SET name=?,values_json=? WHERE id=?")
+        .bind(&scene.name).bind(serde_json::to_string(&scene.values)?).bind(&scene.id)
+        .execute(pool).await?;
+    Ok(result.rows_affected() > 0)
+}
+
 pub async fn delete_scene(pool: &SqlitePool, id: &str) -> anyhow::Result<bool> {
     let result = sqlx::query("DELETE FROM scenes WHERE id=?").bind(id).execute(pool).await?;
     Ok(result.rows_affected() > 0)
