@@ -848,3 +848,133 @@ html,body,#root,.app-shell,.console-workspace{background:var(--bg);color:var(--t
  .live-mixer-strip .secondary-button{grid-row:3}
  .sequence-executor{align-items:stretch}
 }
+
+
+/* KAVORA live workspace: scene pool above, group-aware faders below. */
+.scene-workbench{
+  --sw-accent:#a78bfa;
+  --sw-line:#34313f;
+  --sw-bg:#111019;
+  --sw-panel:#191725;
+  height:calc(100dvh - 142px);
+  min-height:560px;
+  border:1px solid #353044;
+  border-radius:12px;
+  background:#111019;
+  overflow:hidden;
+}
+.sw-toolbar{background:#151321;border-color:#302b40;border-radius:11px 11px 0 0;padding:0 15px}
+.sw-mark{border-radius:8px;background:#28213d;border-color:#6e5aa5;color:#c7b5ff}
+.sw-layout{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:minmax(178px,30%) minmax(0,1fr);
+  min-height:0;
+}
+.sw-scene-pool{
+  grid-row:1;
+  min-height:0;
+  border-right:0;
+  border-bottom:1px solid var(--sw-line);
+  background:#171523;
+}
+.sw-section-head{height:39px;flex-basis:39px;padding:0 13px;background:#1b1829;border-color:var(--sw-line)}
+.sw-section-head>span{color:#c3b0ff}
+.sw-record{
+  flex-direction:row;
+  align-items:center;
+  gap:7px;
+  padding:7px 10px;
+  border-color:var(--sw-line);
+}
+.sw-record input{height:29px;flex:1;border-radius:7px;background:#100e18;border-color:#403951}
+.sw-record button{height:29px;padding:0 11px;border-radius:7px;background:#302747;border-color:#66538f;color:#e3d8ff;white-space:nowrap}
+.sw-record .sw-update-button{background:#242032;border-color:#4c4266;color:#c7bbdf}
+.sw-scene-list{
+  display:flex;
+  align-items:stretch;
+  gap:7px;
+  overflow-x:auto;
+  overflow-y:hidden;
+  padding:8px 10px;
+}
+.sw-scene{
+  flex:0 0 190px;
+  min-height:62px;
+  margin:0;
+  border-radius:8px;
+  background:#211e2d;
+  border-color:#3a344b;
+}
+.sw-scene.active{background:#302747;border-color:#8b73c4;box-shadow:inset 0 0 0 1px #8b73c455}
+.sw-scene-select{height:58px}
+.sw-scene-index{color:#b4a1e8}
+.sw-scene-go{border-radius:6px;background:#34294e;border-color:#63518d;color:#e4d8ff}
+.sw-scene-delete{border-radius:6px}
+.sw-pool-foot{height:22px;flex-basis:22px;padding:0 12px;border-color:var(--sw-line);font-size:7px}
+.sw-editor{
+  grid-row:2;
+  min-height:0;
+  background:#111019;
+}
+.sw-editor-head{
+  min-height:53px;
+  padding:7px 12px;
+  background:#171523;
+  border-color:var(--sw-line);
+}
+.sw-editor-head>div:first-child strong{font-size:12px}
+.sw-editor-head>div:first-child span{display:none}
+.sw-editor-tools{gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.sw-editor-tools select,.sw-editor-tools button{
+  height:29px;
+  border-radius:7px;
+  background:#211d30;
+  border-color:#49405f;
+  color:#d5c9f3;
+}
+.sw-group-select{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  color:#a99acb;
+  font:700 8px var(--mono);
+  letter-spacing:.6px;
+}
+.sw-group-select select{
+  height:29px;
+  min-width:145px;
+  border-radius:7px;
+  padding:0 9px;
+  background:#211d30;
+  border:1px solid #625286;
+  color:#eee8ff;
+  font:8px var(--mono);
+}
+.sw-fixture-tabs{background:#151321;border-color:var(--sw-line);padding:6px 9px}
+.sw-fixture-tabs button{border-radius:7px;background:#211e2d;border-color:#3d354f}
+.sw-fixture-tabs button.selected{background:#342a4c;border-color:#8a72c2;color:#eee7ff}
+.sw-fader-area{padding:8px 10px}
+.sw-fixture-bank{border-radius:9px;overflow:hidden;border-color:#3b344c;background:#191625}
+.sw-bank-head{background:#211d30;border-color:#3b344c}
+.sw-bank-head>span{color:#b9a2ff}
+.sw-faders{min-height:170px}
+.sw-fader{border-radius:7px;background:#151321;border-color:#383149}
+.sw-fader-value{border-radius:5px;color:#d4c3ff;background:#100e18;border-color:#3d3551}
+.sw-fader-track{border-radius:5px}
+.sw-fader-track input{accent-color:#a78bfa}
+.sw-fader-track.red input{accent-color:#e87991}
+.sw-fader-track.green input{accent-color:#72c69a}
+.sw-fader-track.blue input{accent-color:#79a9f5}
+.sw-status{background:#151321;border-color:var(--sw-line);border-radius:0 0 10px 10px}
+.sw-inspector{display:none!important}
+@media(max-width:760px){
+  .scene-workbench{height:auto;min-height:calc(100dvh - 132px);overflow:visible}
+  .sw-layout{grid-template-rows:210px minmax(390px,1fr)}
+  .sw-record{flex-wrap:wrap}
+  .sw-record input{flex-basis:100%}
+  .sw-editor-head{align-items:flex-start;flex-direction:column}
+  .sw-editor-tools{width:100%;justify-content:flex-start}
+  .sw-group-select select{min-width:120px}
+  .sw-fixture-tabs{max-height:70px}
+}
