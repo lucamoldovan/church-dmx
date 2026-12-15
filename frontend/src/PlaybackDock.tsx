@@ -81,10 +81,14 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
       await api.setSequenceFlash(id, enabled);
       setFeedback(enabled ? `FLASH · ${sequencesRef.current.find(item => item.id === id)?.name ?? "SEQUENCE"}` : "FLASH RELEASED");
     }).catch(error => {
-      flashingRef.current = { ...flashingRef.current, [id]: false };
-      setFlashing(current => ({ ...current, [id]: false }));
+      // A failed press means no flash was established. A failed release must
+      // remain visibly active so the operator can retry instead of leaving a
+      // stuck output hidden behind a false/off UI state.
+      const nextState = enabled ? false : true;
+      flashingRef.current = { ...flashingRef.current, [id]: nextState };
+      setFlashing(current => ({ ...current, [id]: nextState }));
       const message = error instanceof Error ? error.message : "FLASH COMMAND FAILED";
-      setFeedback(`ERROR · ${message}`);
+      setFeedback(`ERROR · ${enabled ? "FLASH PRESS" : "FLASH RELEASE"} · ${message}`);
       onErrorRef.current(message);
     });
     flashQueue.current = task;
@@ -186,11 +190,13 @@ export function PlaybackDock({ scenes, sequences, fadeSeconds, onRefresh, onErro
         if (action !== "go") return;
         const id = assignment.slice(6);
         const scene = scenes.find(item => item.id === id);
+        await api.clearProgrammer();
         await api.recallScene(id, fadeSeconds);
         setFeedback(`GO · ${scene?.name ?? "SCENE"} · EXEC ${101 + index}`);
       } else if (assignment.startsWith("sequence:")) {
         const id = assignment.slice(9);
         const sequence = sequences.find(item => item.id === id);
+        if (action === "go" || action === "back") await api.clearProgrammer();
         if (action === "stop" && flashing[id]) await setFlash(id, false);
         const next = await api.sequenceTransport(id, action);
         setPlayback(current => ({ ...current, [id]: next }));
