@@ -598,7 +598,7 @@ function App() {
 
         <div className={`content console-content console-view-${activeDestination}`}>
           <SceneWorkbench
-            fixtures={fixtures} scenes={scenes} selectedIds={selectedIds}
+            fixtures={fixtures} scenes={scenes} groups={groups} selectedIds={selectedIds}
             onSelectionChange={ids => { setSelectedIds(ids); if (ids[0]) setSelectedId(ids[0]); }}
             onRefresh={() => void refresh()} fadeSeconds={fade} onFadeChange={setFade}
             busy={busy} onRecord={name => void recordScene(name)}
