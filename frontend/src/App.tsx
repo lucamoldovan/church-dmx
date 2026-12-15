@@ -104,6 +104,8 @@ function App() {
   const [selectedSequenceId, setSelectedSequenceId] = useState("");
   const [sequenceDocument, setSequenceDocument] = useState<CueSequenceDocument | null>(null);
   const [sequencePlayback, setSequencePlayback] = useState<SequencePlaybackState | null>(null);
+  const [sequenceLevel, setSequenceLevel] = useState(100);
+  const [sequenceFlash, setSequenceFlash] = useState(false);
   const [cueName, setCueName] = useState("");
   const [editingCueId, setEditingCueId] = useState("");
   const [editingCueName, setEditingCueName] = useState("");
@@ -430,12 +432,30 @@ function App() {
   async function transportSequence(action: "go" | "back" | "pause" | "resume" | "stop") {
     if (!selectedSequenceId) return;
     await run(async () => {
+      if (action === "stop" && sequenceFlash) { await api.setSequenceFlash(selectedSequenceId, false); setSequenceFlash(false); }
       const playback = await api.sequenceTransport(selectedSequenceId, action);
       setSequencePlayback(playback);
       const document = await api.sequence(selectedSequenceId);
       setSequenceDocument(document);
       setSequencePlayback(document.playback ?? playback);
     });
+  }
+
+  async function applySequenceLevel(value: number) {
+    setSequenceLevel(value);
+    if (!selectedSequenceId) return;
+    try { await api.setSequenceLevel(selectedSequenceId, value / 100); }
+    catch (e) { setError(e instanceof Error ? e.message : "Sequence level update failed."); }
+  }
+
+  async function setFlash(enabled: boolean) {
+    if (!selectedSequenceId || sequenceFlash === enabled) return;
+    setSequenceFlash(enabled);
+    try { await api.setSequenceFlash(selectedSequenceId, enabled); }
+    catch (e) {
+      setSequenceFlash(false);
+      setError(e instanceof Error ? e.message : "Sequence flash failed.");
+    }
   }
 
   async function createGroup() {
@@ -628,6 +648,22 @@ function App() {
                   ? <button className="secondary-button" disabled={busy} onClick={() => void transportSequence("resume")}>Resume</button>
                   : <button className="secondary-button" disabled={busy || !sequencePlayback?.current_cue_number} onClick={() => void transportSequence("pause")}>Pause</button>}
                 <button className="secondary-button" disabled={busy || !sequencePlayback?.current_cue_number} onClick={() => void transportSequence("stop")}>Stop</button>
+              </div>
+              <div className="sequence-executor">
+                <label><span>SEQUENCE LEVEL</span><strong>{sequenceLevel}%</strong>
+                  <input aria-label="Sequence playback level" type="range" min="0" max="100" value={sequenceLevel}
+                    onChange={event => setSequenceLevel(Number(event.target.value))}
+                    onPointerUp={event => void applySequenceLevel(Number(event.currentTarget.value))}
+                    onKeyUp={event => void applySequenceLevel(Number(event.currentTarget.value))}/>
+                </label>
+                <button className={sequenceFlash ? "sequence-flash active" : "sequence-flash"}
+                  disabled={busy || !sequencePlayback?.current_cue_number}
+                  onPointerDown={() => void setFlash(true)} onPointerUp={() => void setFlash(false)}
+                  onPointerLeave={() => void setFlash(false)} onPointerCancel={() => void setFlash(false)}
+                  onKeyDown={event => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); void setFlash(true); } }}
+                  onKeyUp={event => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); void setFlash(false); } }}>
+                  FLASH
+                </button>
               </div>
               <div className="record-row cue-record-row">
                 <input value={cueName} onChange={e => setCueName(e.target.value)} placeholder="Cue name (e.g. Worship intro)…" maxLength={64}/>
