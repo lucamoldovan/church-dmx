@@ -434,6 +434,7 @@ function App() {
   async function transportSequence(action: "go" | "back" | "pause" | "resume" | "stop") {
     if (!selectedSequenceId) return;
     await run(async () => {
+      if (action === "go" || action === "back") await api.clearProgrammer();
       if (action === "stop" && flashSequenceIdRef.current === selectedSequenceId) { flashSequenceIdRef.current = ""; await api.setSequenceFlash(selectedSequenceId, false); setSequenceFlash(false); }
       const playback = await api.sequenceTransport(selectedSequenceId, action);
       setSequencePlayback(playback);
