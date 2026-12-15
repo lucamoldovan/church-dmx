@@ -104,7 +104,7 @@ export function SceneWorkbench({ fixtures, scenes, selectedIds, onSelectionChang
               const color = channel.attribute === "red" ? "red" : channel.attribute === "green" ? "green" : channel.attribute === "blue" ? "blue" : channel.attribute === "dimmer" || channel.attribute === "intensity" ? "gold" : "neutral";
               return <div className="sw-fader" key={index}>
                 <div className="sw-fader-value">{draftValues[fixture.id + ":" + index] ?? channel.value}</div>
-                <div className={`sw-fader-track ${color}`}><input aria-label={`${fixture.name} ${channel.name}`} type="range" min="0" max="255" value={draftValues[fixture.id + ":" + index] ?? channel.value} disabled={pending.includes(fixture.id + ":" + index)} onChange={e => changeDraft(fixture,index,Number(e.target.value))} onPointerUp={() => void commitChannel(fixture,index)} onKeyUp={() => void commitChannel(fixture,index)} onBlur={() => void commitChannel(fixture,index)}/></div>
+                <div className={`sw-fader-track ${color}`}><input aria-label={`${fixture.name} ${channel.name}`} type="range" min="0" max="255" value={draftValues[fixture.id + ":" + index] ?? channel.value} disabled={pending.includes(fixture.id + ":" + index)} onChange={e => changeDraft(fixture,index,Number(e.target.value))} onPointerUp={() => void commitChannel(fixture,index)} onKeyUp={() => void commitChannel(fixture,index)}/></div>
                 <strong>{channel.name}</strong><small>CH {String(fixture.address + index).padStart(3,"0")}</small>
               </div>;
             })}</div>
