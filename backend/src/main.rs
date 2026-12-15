@@ -129,7 +129,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/sequences/{id}/level", put(set_sequence_level))
         .route("/api/sequences/{id}/flash", post(set_sequence_flash))
         .route("/api/scenes", get(list_scenes).post(record_scene))
-        .route("/api/scenes/{id}", delete(delete_scene))
+        .route("/api/scenes/{id}", put(update_scene).delete(delete_scene))
         .route("/api/scenes/{id}/recall", post(recall_scene))
         .route("/api/master", put(set_master))
         .route("/api/blackout", put(set_blackout))
@@ -1470,6 +1470,37 @@ async fn delete_sequence(
 
 async fn list_scenes(State(state): State<AppState>) -> Result<Json<Vec<SceneSummary>>, ApiError> {
     Ok(Json(store::load_scene_summaries(&state.pool).await.map_err(ApiError::internal)?))
+}
+
+async fn update_scene(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(input): Json<UpdateSceneInput>,
+) -> Result<Json<SceneSummary>, ApiError> {
+    let name = input.name.trim();
+    if name.is_empty() || name.len() > 64 {
+        return Err(ApiError::bad_request("Scene name must contain 1–64 characters"));
+    }
+    let mut scene = store::load_scene(&state.pool, &id).await.map_err(ApiError::internal)?
+        .ok_or_else(|| ApiError::not_found("Scene not found"))?;
+    let engine = state.engine.read().await;
+    if input.fixture_ids.iter().any(|fixture_id| !engine.fixtures.contains_key(fixture_id)) {
+        return Err(ApiError::bad_request("Scene selection contains a fixture that is no longer patched"));
+    }
+    let scope = input.fixture_ids.iter().cloned().collect::<HashSet<_>>();
+    for (fixture_id, fixture) in &engine.fixtures {
+        if scope.is_empty() || scope.contains(fixture_id) {
+            let live = resolved_fixture(&engine, fixture);
+            scene.values.insert(fixture_id.clone(), live.channels.iter().map(|channel| channel.value).collect());
+        }
+    }
+    drop(engine);
+    scene.name = name.to_owned();
+    if !store::update_scene(&state.pool, &scene).await.map_err(ApiError::internal)? {
+        return Err(ApiError::not_found("Scene not found"));
+    }
+    publish(&state, "scenes.updated").await;
+    Ok(Json(SceneSummary { id: scene.id, name: scene.name, created_at: scene.created_at }))
 }
 
 async fn delete_scene(State(state): State<AppState>, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
