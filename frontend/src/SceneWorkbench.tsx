@@ -26,7 +26,7 @@ export function SceneWorkbench({ fixtures, scenes, groups: fixtureGroups, select
   const [name, setName] = useState("");
   const [activeScene, setActiveScene] = useState("");
   const [filter, setFilter] = useState("all");
-  const [groupSelection, setGroupSelection] = useState("all");
+  const [groupSelection, setGroupSelection] = useState("selected");
   const [message, setMessage] = useState("READY · PROGRAMMER ACTIVE");
   const [pending, setPending] = useState<string[]>([]);
   const [draftValues, setDraftValues] = useState<Record<string, number>>({});
