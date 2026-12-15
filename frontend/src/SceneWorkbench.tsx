@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Copy, Play, Save, Trash2, Zap } from "lucide-react";
+import { Copy, Play, RotateCcw, Save, Trash2, Zap } from "lucide-react";
 import { api } from "./api";
 import type { Fixture, Scene } from "./types";
 
@@ -72,9 +72,17 @@ export function SceneWorkbench({ fixtures, scenes, selectedIds, onSelectionChang
       setMessage(error instanceof Error ? error.message : "SCENE UPDATE FAILED");
     }
   }
+  async function clearProgrammer() {
+    try {
+      await api.clearProgrammer();
+      setMessage("PROGRAMMER CLEARED · PLAYBACK LAYERS VISIBLE");
+      onRefresh();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "PROGRAMMER CLEAR FAILED"); }
+  }
   async function recall(scene: Scene) {
     setActiveScene(scene.id);
     try {
+      await api.clearProgrammer();
       await api.recallScene(scene.id, fadeSeconds);
       setMessage(`GO · ${scene.name} · FADE ${fadeSeconds.toFixed(1)}s`);
       onRefresh();
@@ -110,7 +118,7 @@ export function SceneWorkbench({ fixtures, scenes, selectedIds, onSelectionChang
       <main className="sw-editor">
         <div className="sw-editor-head"><div><small>LIVE PROGRAMMER</small><strong>{selectedScene ? `Editing: ${selectedScene.name}` : "Fixture faders"}</strong><span>Build a look with the faders, then store a new scene or update the selected one.</span></div><div className="sw-editor-tools">
           <select value={filter} onChange={e => setFilter(e.target.value)}><option value="all">ALL ATTRIBUTES</option>{groups.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}</select>
-          <button onClick={() => onSelectionChange(fixtures.map(f => f.id))}>SELECT ALL</button><button onClick={() => onSelectionChange([])}>CLEAR</button>
+          <button onClick={() => onSelectionChange(fixtures.map(f => f.id))}>SELECT ALL</button><button onClick={() => onSelectionChange([])}>CLEAR</button><button onClick={() => void clearProgrammer()} disabled={busy}><RotateCcw size={12}/> CLEAR PROGRAMMER</button>
         </div></div>
         <div className="sw-fixture-tabs">{visible.map(f => <button key={f.id} className={selectedIds.includes(f.id) ? "selected" : ""} onClick={() => toggleFixture(f.id)}><i/>{f.name}<small>U{f.universe} · {f.address}</small></button>)}</div>
         <div className="sw-fader-area">
