@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, AlertTriangle, CircleHelp, Download, Lightbulb, Plus,
   Power, Radio, Save, SlidersHorizontal, Trash2, Upload, Zap, X, Pencil
@@ -106,6 +106,7 @@ function App() {
   const [sequencePlayback, setSequencePlayback] = useState<SequencePlaybackState | null>(null);
   const [sequenceLevel, setSequenceLevel] = useState(100);
   const [sequenceFlash, setSequenceFlash] = useState(false);
+  const flashSequenceIdRef = useRef("");
   const [cueName, setCueName] = useState("");
   const [editingCueId, setEditingCueId] = useState("");
   const [editingCueName, setEditingCueName] = useState("");
@@ -432,7 +433,7 @@ function App() {
   async function transportSequence(action: "go" | "back" | "pause" | "resume" | "stop") {
     if (!selectedSequenceId) return;
     await run(async () => {
-      if (action === "stop" && sequenceFlash) { await api.setSequenceFlash(selectedSequenceId, false); setSequenceFlash(false); }
+      if (action === "stop" && flashSequenceIdRef.current === selectedSequenceId) { flashSequenceIdRef.current = ""; await api.setSequenceFlash(selectedSequenceId, false); setSequenceFlash(false); }
       const playback = await api.sequenceTransport(selectedSequenceId, action);
       setSequencePlayback(playback);
       const document = await api.sequence(selectedSequenceId);
@@ -449,14 +450,28 @@ function App() {
   }
 
   async function setFlash(enabled: boolean) {
-    if (!selectedSequenceId || sequenceFlash === enabled) return;
+    const targetId = enabled ? selectedSequenceId : (flashSequenceIdRef.current || selectedSequenceId);
+    if (!targetId) return;
+    if (enabled && flashSequenceIdRef.current === targetId) return;
+    if (!enabled && !flashSequenceIdRef.current) return;
+    flashSequenceIdRef.current = enabled ? targetId : "";
     setSequenceFlash(enabled);
-    try { await api.setSequenceFlash(selectedSequenceId, enabled); }
+    try { await api.setSequenceFlash(targetId, enabled); }
     catch (e) {
+      if (enabled) flashSequenceIdRef.current = "";
       setSequenceFlash(false);
       setError(e instanceof Error ? e.message : "Sequence flash failed.");
     }
   }
+
+  useEffect(() => {
+    const activeFlashSequence = flashSequenceIdRef.current;
+    if (!activeFlashSequence || activeFlashSequence === selectedSequenceId) return;
+    flashSequenceIdRef.current = "";
+    setSequenceFlash(false);
+    void api.setSequenceFlash(activeFlashSequence, false).catch(error =>
+      setError(error instanceof Error ? error.message : "Could not release sequence flash."));
+  }, [selectedSequenceId]);
 
   async function createGroup() {
     if (!groupName.trim() || groupFixtureIds.length === 0) return;
