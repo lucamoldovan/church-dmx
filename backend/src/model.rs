@@ -179,6 +179,8 @@ pub struct ApplyPresetInput {
 #[derive(Debug, Deserialize)]
 pub struct RecordSceneInput { pub name: String, #[serde(default)] pub fixture_ids: Vec<String> }
 #[derive(Debug, Deserialize)]
+pub struct UpdateSceneInput { pub name: String, #[serde(default)] pub fixture_ids: Vec<String> }
+#[derive(Debug, Deserialize)]
 pub struct RecallSceneInput { #[serde(default)] pub fade_seconds: f32 }
 #[derive(Debug, Deserialize)]
 pub struct ChannelValueInput { pub value: u8 }
