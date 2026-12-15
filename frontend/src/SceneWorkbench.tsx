@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Play, Save, Trash2, Zap } from "lucide-react";
+import { Copy, Play, Save, Trash2, Zap } from "lucide-react";
 import { api } from "./api";
 import type { Fixture, Scene } from "./types";
 
