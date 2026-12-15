@@ -277,7 +277,7 @@ function App() {
       const scene = scenes.find(item => item.name.toLowerCase() === argument.toLowerCase())
         ?? scenes.find(item => item.name.toLowerCase().includes(argument.toLowerCase()));
       if (!scene) { setCommandFeedback(`NOT FOUND · No scene matches "${argument}".`); return; }
-      await run(() => api.recallScene(scene.id, fade));
+      await run(async () => { await api.clearProgrammer(); await api.recallScene(scene.id, fade); });
       setCommandFeedback(`OK · RECALLING SCENE ${scene.name}`);
       return;
     }
@@ -742,7 +742,7 @@ function App() {
           <section className="panel" id="scenes-panel">
             <div className="panel-header"><div><span className="eyebrow">RECALLABLE LOOKS</span><h3>Scenes / playback</h3></div><div className="fade-control"><label htmlFor="fade">Fade</label><input id="fade" type="number" min="0" max="60" step="0.5" value={fade} onChange={e => setFade(Math.max(0, Math.min(60, Number(e.target.value))))}/><span>sec</span></div></div>
             <div className="record-row"><input value={sceneName} onChange={e => setSceneName(e.target.value)} placeholder="Name this lighting look…" maxLength={64}/><button className="primary-button" disabled={busy || !sceneName.trim() || fixtures.length === 0} onClick={() => void recordScene()}><Save size={16}/> Store scene</button></div><div className="programmer-footnote">{selectedIds.length ? `STORE SCOPE · ${selectedIds.length} SELECTED FIXTURES` : "STORE SCOPE · ALL PATCHED FIXTURES (select fixtures in Patch or Groups to limit the scope)"}</div>
-            {scenes.length === 0 ? <div className="empty-state compact">No scenes recorded. Set your fixture values and save your first look.</div> : <div className="scene-grid">{scenes.map(scene => <div className="scene-card" key={scene.id}><div className="scene-symbol"><Zap size={18}/></div><div className="scene-info"><strong>{scene.name}</strong><small>{new Date(scene.created_at).toLocaleString()}</small></div><button className="recall-button" disabled={busy} onClick={() => void run(() => api.recallScene(scene.id, fade))}>GO <span>→</span></button><button className="icon-button danger" title="Delete scene" onClick={() => { if (window.confirm(`Delete scene ${scene.name}?`)) void run(() => api.deleteScene(scene.id)); }}><Trash2 size={14}/></button></div>)}</div>}
+            {scenes.length === 0 ? <div className="empty-state compact">No scenes recorded. Set your fixture values and save your first look.</div> : <div className="scene-grid">{scenes.map(scene => <div className="scene-card" key={scene.id}><div className="scene-symbol"><Zap size={18}/></div><div className="scene-info"><strong>{scene.name}</strong><small>{new Date(scene.created_at).toLocaleString()}</small></div><button className="recall-button" disabled={busy} onClick={() => void run(async () => { await api.clearProgrammer(); await api.recallScene(scene.id, fade); })}>GO <span>→</span></button><button className="icon-button danger" title="Delete scene" onClick={() => { if (window.confirm(`Delete scene ${scene.name}?`)) void run(() => api.deleteScene(scene.id)); }}><Trash2 size={14}/></button></div>)}</div>}
           </section>
           <section className="panel" id="groups-panel">
             <div className="panel-header"><div><span className="eyebrow">FIXTURE SELECTION</span><h3>Groups</h3></div><span className="eyebrow">{groups.length} SAVED</span></div>
