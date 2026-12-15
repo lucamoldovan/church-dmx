@@ -435,7 +435,11 @@ function App() {
     if (!selectedSequenceId) return;
     await run(async () => {
       if (action === "go" || action === "back") await api.clearProgrammer();
-      if (action === "stop" && flashSequenceIdRef.current === selectedSequenceId) { flashSequenceIdRef.current = ""; await api.setSequenceFlash(selectedSequenceId, false); setSequenceFlash(false); }
+      if (action === "stop" && flashSequenceIdRef.current === selectedSequenceId) {
+        await api.setSequenceFlash(selectedSequenceId, false);
+        flashSequenceIdRef.current = "";
+        setSequenceFlash(false);
+      }
       const playback = await api.sequenceTransport(selectedSequenceId, action);
       setSequencePlayback(playback);
       const document = await api.sequence(selectedSequenceId);
@@ -465,12 +469,21 @@ function App() {
     if (!targetId) return;
     if (enabled && flashSequenceIdRef.current === targetId) return;
     if (!enabled && !flashSequenceIdRef.current) return;
-    flashSequenceIdRef.current = enabled ? targetId : "";
+    if (enabled) flashSequenceIdRef.current = targetId;
     setSequenceFlash(enabled);
-    try { await api.setSequenceFlash(targetId, enabled); }
-    catch (e) {
-      if (enabled) flashSequenceIdRef.current = "";
-      setSequenceFlash(false);
+    try {
+      await api.setSequenceFlash(targetId, enabled);
+      if (!enabled && flashSequenceIdRef.current === targetId) flashSequenceIdRef.current = "";
+    } catch (e) {
+      if (enabled) {
+        if (flashSequenceIdRef.current === targetId) flashSequenceIdRef.current = "";
+        setSequenceFlash(false);
+      } else {
+        // Keep the owner ID so the operator can retry release; never pretend
+        // a failed network request actually extinguished the flash layer.
+        flashSequenceIdRef.current = targetId;
+        setSequenceFlash(true);
+      }
       setError(e instanceof Error ? e.message : "Sequence flash failed.");
     }
   }
@@ -478,10 +491,14 @@ function App() {
   useEffect(() => {
     const activeFlashSequence = flashSequenceIdRef.current;
     if (!activeFlashSequence || activeFlashSequence === selectedSequenceId) return;
-    flashSequenceIdRef.current = "";
-    setSequenceFlash(false);
-    void api.setSequenceFlash(activeFlashSequence, false).catch(error =>
-      setError(error instanceof Error ? error.message : "Could not release sequence flash."));
+    void api.setSequenceFlash(activeFlashSequence, false).then(() => {
+      if (flashSequenceIdRef.current === activeFlashSequence) flashSequenceIdRef.current = "";
+      setSequenceFlash(false);
+    }).catch(error => {
+      flashSequenceIdRef.current = activeFlashSequence;
+      setSequenceFlash(true);
+      setError(error instanceof Error ? error.message : "Could not release sequence flash. Retry releasing FLASH.");
+    });
   }, [selectedSequenceId]);
 
   async function createGroup() {
