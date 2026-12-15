@@ -9,6 +9,7 @@ import { ProgrammerPanel } from "./ProgrammerPanel";
 import { PlaybackDock } from "./PlaybackDock";
 import { PresetsPanel } from "./PresetsPanel";
 import { SimpleDesk } from "./SimpleDesk";
+import { SceneWorkbench } from "./SceneWorkbench";
 import { ConsoleNavigation, ConsoleTopBar, type ConsoleDestination } from "./ConsoleNavigation";
 import type { CueSequenceDocument, CueSequenceSummary, EffectSummary, EffectWaveform, EngineStatus, Fixture, FixtureChannel, FixtureGroup, Scene, SequencePlaybackState, ShowFile, UniverseSnapshot } from "./types";
 
@@ -330,9 +331,9 @@ function App() {
     catch (e) { setError(e instanceof Error ? e.message : "Could not update channel."); void refresh(); }
   }
 
-  async function recordScene() {
-    if (!sceneName.trim()) return;
-    await run(async () => { await api.recordScene(sceneName.trim(), selectedIds); setSceneName(""); });
+  async function recordScene(name = sceneName) {
+    if (!name.trim()) return;
+    await run(async () => { await api.recordScene(name.trim(), selectedIds); setSceneName(""); });
   }
 
   async function exportShowFile() {
@@ -530,6 +531,13 @@ function App() {
         {error && <div className="error-banner"><AlertTriangle size={17}/><span>{error}</span><button onClick={() => setError("")}>Dismiss</button></div>}
 
         <div className={`content console-content console-view-${activeDestination}`}>
+          <SceneWorkbench
+            fixtures={fixtures} scenes={scenes} selectedIds={selectedIds}
+            onSelectionChange={ids => { setSelectedIds(ids); if (ids[0]) setSelectedId(ids[0]); }}
+            onRefresh={() => void refresh()} fadeSeconds={fade} onFadeChange={setFade}
+            busy={busy} onRecord={name => void recordScene(name)}
+            onDelete={scene => { if (window.confirm(`Delete scene ${scene.name}?`)) void run(() => api.deleteScene(scene.id)); }}
+          />
           <>
             <section className="hero-panel">
             <div className="hero-copy"><div className="eyebrow">OUTPUT STATUS</div><h2>{status ? "Your lighting engine is ready." : "Waiting for lighting engine"}</h2><p>{status ? "Patch fixtures, control channels, record lighting looks and recall scenes." : "Start the Rust backend to connect this control surface."}</p></div>
