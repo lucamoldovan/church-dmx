@@ -451,9 +451,13 @@ function App() {
   async function applySequenceLevel(value: number) {
     setSequenceLevel(value);
     if (!selectedSequenceId) return;
-    setSequenceLevels(current => ({ ...current, [selectedSequenceId]: value }));
-    try { await api.setSequenceLevel(selectedSequenceId, value / 100); }
-    catch (e) { setError(e instanceof Error ? e.message : "Sequence level update failed."); }
+    try {
+      await api.setSequenceLevel(selectedSequenceId, value / 100);
+      setSequenceLevels(current => ({ ...current, [selectedSequenceId]: value }));
+    } catch (e) {
+      setSequenceLevel(sequenceLevels[selectedSequenceId] ?? 100);
+      setError(e instanceof Error ? e.message : "Sequence level update failed.");
+    }
   }
 
   async function setFlash(enabled: boolean) {
