@@ -188,7 +188,7 @@ export function SimpleDesk({
                     onChange={e => changeValue({ fixture, channelIndex, address: fixture.address + channelIndex, name: channel.name, value: channel.value }, Number(e.target.value))}
                     onPointerUp={() => void setValue({ fixture, channelIndex, address: fixture.address + channelIndex, name: channel.name, value: channel.value }, draftsRef.current[fixture.id + ":" + channelIndex] ?? channel.value)}
                     onKeyUp={() => void setValue({ fixture, channelIndex, address: fixture.address + channelIndex, name: channel.name, value: channel.value }, draftsRef.current[fixture.id + ":" + channelIndex] ?? channel.value)}/>
-                  <b>{channel.value}</b>
+                  <b>{drafts[fixture.id + ":" + channelIndex] ?? channel.value}</b>
                   <button title="Set channel to zero" onClick={() => { changeValue({ fixture, channelIndex, address: fixture.address + channelIndex, name: channel.name, value: channel.value }, 0); void setValue({ fixture, channelIndex, address: fixture.address + channelIndex, name: channel.name, value: channel.value }, 0); }}>0</button>
                 </div>)}
               </div>
