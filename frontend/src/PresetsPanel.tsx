@@ -17,8 +17,10 @@ export function PresetsPanel({ fixtures, selectedIds, onApplied }: Props) {
   const [family, setFamily] = useState<PresetFamily>("color");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("PRESET POOL READY");
+  const [search, setSearch] = useState("");
   const selectedFixtures = useMemo(() => fixtures.filter(fixture => selectedIds.includes(fixture.id)), [fixtures, selectedIds]);
   const selectedPreset = presets.find(preset => preset.id === selectedPresetId) ?? null;
+  const visiblePresets = useMemo(() => presets.filter(preset => preset.name.toLowerCase().includes(search.toLowerCase()) || preset.family.includes(search.toLowerCase())), [presets, search]);
 
   async function refresh() {
     const next = await api.presets();
@@ -82,12 +84,13 @@ export function PresetsPanel({ fixtures, selectedIds, onApplied }: Props) {
     </div>
     <div className="preset-workbench">
       <div className="preset-pool">
-        <div className="preset-pool-heading"><strong>PRESET POOL</strong><small>SELECT TO EDIT OR APPLY</small></div>
-        {presets.length ? presets.map((preset, index) => <button key={preset.id}
+        <div className="preset-pool-heading"><strong>PRESET POOL</strong><small>{presets.length} SAVED</small></div>
+        <input className="preset-search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search presets…"/>
+        {visiblePresets.length ? visiblePresets.map((preset, index) => <button key={preset.id}
           className={selectedPresetId === preset.id ? "preset-slot active" : "preset-slot"}
           onClick={() => { setSelectedPresetId(preset.id); setName(preset.name); setFamily(preset.family); }}>
           <span>{String(index + 1).padStart(2, "0")}</span><strong>{preset.name}</strong><small>{preset.family.toUpperCase()}</small>
-        </button>) : <div className="preset-empty">NO PRESETS STORED</div>}
+        </button>) : <div className="preset-empty">{presets.length ? "NO MATCHING PRESETS" : "NO PRESETS STORED"}</div>}
       </div>
       <div className="preset-editor">
         <div className="preset-editor-head"><div><strong>{selectedPreset ? selectedPreset.name : "NEW PRESET"}</strong><small>{selectedPreset ? `UPDATED ${new Date(selectedPreset.updated_at).toLocaleString()}` : "CAPTURE SELECTED FIXTURE VALUES"}</small></div><span>{selectedFixtures.length} SELECTED FIXTURES</span></div>
