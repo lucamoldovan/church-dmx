@@ -467,6 +467,10 @@ function App() {
   async function setFlash(enabled: boolean) {
     const targetId = enabled ? selectedSequenceId : (flashSequenceIdRef.current || selectedSequenceId);
     if (!targetId) return;
+    if (enabled && flashSequenceIdRef.current && flashSequenceIdRef.current !== targetId) {
+      setError("The previous sequence FLASH is still releasing. Wait for its release confirmation before flashing another sequence.");
+      return;
+    }
     if (enabled && flashSequenceIdRef.current === targetId) return;
     if (!enabled && !flashSequenceIdRef.current) return;
     if (enabled) flashSequenceIdRef.current = targetId;
