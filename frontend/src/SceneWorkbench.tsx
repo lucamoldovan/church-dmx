@@ -1,0 +1,108 @@
+import { useMemo, useState } from "react";
+import { Copy, Play, Plus, Save, Trash2, Zap } from "lucide-react";
+import { api } from "./api";
+import type { Fixture, Scene } from "./types";
+
+interface Props {
+  fixtures: Fixture[];
+  scenes: Scene[];
+  selectedIds: string[];
+  onSelectionChange: (ids: string[]) => void;
+  onRefresh: () => void;
+  fadeSeconds: number;
+  onFadeChange: (value: number) => void;
+  busy: boolean;
+  onRecord: (name: string) => void;
+  onDelete: (scene: Scene) => void;
+}
+const groups = [
+  { id: "intensity", label: "INTENSITY", attrs: ["dimmer", "intensity"] },
+  { id: "color", label: "COLOR", attrs: ["red", "green", "blue", "white", "amber", "uv", "cyan", "magenta", "lime", "warm_white", "cold_white"] },
+  { id: "position", label: "POSITION", attrs: ["pan", "pan_fine", "tilt", "tilt_fine"] },
+  { id: "beam", label: "BEAM", attrs: ["shutter", "gobo", "prism", "focus", "zoom", "iris", "color_wheel"] }
+];
+export function SceneWorkbench({ fixtures, scenes, selectedIds, onSelectionChange, onRefresh, fadeSeconds, onFadeChange, busy, onRecord, onDelete }: Props) {
+  const [name, setName] = useState("");
+  const [activeScene, setActiveScene] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [message, setMessage] = useState("READY · PROGRAMMER ACTIVE");
+  const [pending, setPending] = useState<string[]>([]);
+  const selected = useMemo(() => fixtures.filter(f => selectedIds.includes(f.id)), [fixtures, selectedIds]);
+  const visible = filter === "all" ? fixtures : fixtures.filter(f => f.channels.some(c => groups.find(g => g.id === filter)?.attrs.includes(c.attribute)));
+  async function setChannel(fixture: Fixture, index: number, value: number) {
+    const key = fixture.id + ":" + index;
+    setPending(current => current.includes(key) ? current : [...current, key]);
+    try {
+      await api.setChannel(fixture.id, index, value);
+      setMessage(`LIVE · ${fixture.name} / ${fixture.channels[index].name} · ${value}/255`);
+      onRefresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "CHANNEL UPDATE FAILED");
+    } finally { setPending(current => current.filter(item => item !== key)); }
+  }
+  async function recall(scene: Scene) {
+    setActiveScene(scene.id);
+    try {
+      await api.recallScene(scene.id, fadeSeconds);
+      setMessage(`GO · ${scene.name} · FADE ${fadeSeconds.toFixed(1)}s`);
+      onRefresh();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "SCENE RECALL FAILED"); }
+  }
+  function toggleFixture(id: string) {
+    onSelectionChange(selectedIds.includes(id) ? selectedIds.filter(item => item !== id) : [...selectedIds, id]);
+  }
+  return <section className="scene-workbench">
+    <div className="sw-toolbar">
+      <div className="sw-product"><span className="sw-mark">K</span><div><strong>SCENE WORKBENCH</strong><small>PROGRAMMER / LOOKS / LIVE CONTROL</small></div></div>
+      <div className="sw-toolbar-center"><i/> {fixtures.length} FIXTURES <b>·</b> {scenes.length} SCENES <b>·</b> {selected.length} SELECTED</div>
+      <label className="sw-fade">FADE <input type="number" min="0" max="60" step="0.5" value={fadeSeconds} onChange={e => onFadeChange(Math.max(0, Math.min(60, Number(e.target.value))))}/> <span>SEC</span></label>
+    </div>
+    <div className="sw-layout">
+      <aside className="sw-scene-pool">
+        <div className="sw-section-head"><div><small>SHOW LIBRARY</small><strong>SCENE POOL</strong></div><span>{String(scenes.length).padStart(2,"0")}</span></div>
+        <div className="sw-record">
+          <input value={name} onChange={e => setName(e.target.value)} placeholder="New scene name…" maxLength={64}/>
+          <button disabled={busy || !name.trim() || !fixtures.length} onClick={() => { onRecord(name.trim()); setName(""); }}><Save size={13}/> STORE LOOK</button>
+        </div>
+        <div className="sw-scene-list">
+          {scenes.map((scene, i) => <div key={scene.id} className={activeScene === scene.id ? "sw-scene active" : "sw-scene"}>
+            <button className="sw-scene-select" onClick={() => setActiveScene(scene.id)}><span className="sw-scene-index">{String(i+1).padStart(2,"0")}</span><span className="sw-scene-name"><strong>{scene.name}</strong><small>{new Date(scene.created_at).toLocaleDateString()}</small></span></button>
+            <button className="sw-scene-go" title={`Recall ${scene.name}`} disabled={busy} onClick={() => void recall(scene)}><Play size={13}/></button>
+            <button className="sw-scene-delete" title="Delete scene" onClick={() => onDelete(scene)}><Trash2 size={12}/></button>
+          </div>)}
+          {!scenes.length && <div className="sw-empty">NO SCENES STORED<br/>Build a look with the faders and store it here.</div>}
+        </div>
+        <div className="sw-pool-foot"><Zap size={12}/> SELECT A LOOK · PRESS GO TO RECALL</div>
+      </aside>
+      <main className="sw-editor">
+        <div className="sw-editor-head"><div><small>LIVE PROGRAMMER</small><strong>Fixture faders</strong><span>Changes are sent directly to the lighting engine.</span></div><div className="sw-editor-tools">
+          <select value={filter} onChange={e => setFilter(e.target.value)}><option value="all">ALL ATTRIBUTES</option>{groups.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}</select>
+          <button onClick={() => onSelectionChange(fixtures.map(f => f.id))}>SELECT ALL</button><button onClick={() => onSelectionChange([])}>CLEAR</button>
+        </div></div>
+        <div className="sw-fixture-tabs">{visible.map(f => <button key={f.id} className={selectedIds.includes(f.id) ? "selected" : ""} onClick={() => toggleFixture(f.id)}><i/>{f.name}<small>U{f.universe} · {f.address}</small></button>)}</div>
+        <div className="sw-fader-area">
+          {!selected.length ? <div className="sw-no-selection">SELECT FIXTURES TO OPEN THEIR FADER BANK</div> : selected.map(fixture => <section className="sw-fixture-bank" key={fixture.id}>
+            <div className="sw-bank-head"><div><strong>{fixture.name}</strong><small>UNIVERSE {fixture.universe} <b>·</b> ADDRESS {fixture.address} <b>·</b> {fixture.channels.length} CHANNELS</small></div><span>LIVE</span></div>
+            <div className="sw-faders">{fixture.channels.map((channel, index) => {
+              const color = channel.attribute === "red" ? "red" : channel.attribute === "green" ? "green" : channel.attribute === "blue" ? "blue" : channel.attribute === "dimmer" || channel.attribute === "intensity" ? "gold" : "neutral";
+              return <div className="sw-fader" key={index}>
+                <div className="sw-fader-value">{channel.value}</div>
+                <div className={`sw-fader-track ${color}`}><input aria-label={`${fixture.name} ${channel.name}`} type="range" min="0" max="255" value={channel.value} disabled={pending.includes(fixture.id + ":" + index)} onChange={e => void setChannel(fixture,index,Number(e.target.value))}/></div>
+                <strong>{channel.name}</strong><small>CH {String(fixture.address + index).padStart(3,"0")}</small>
+              </div>;
+            })}</div>
+          </section>)}
+        </div>
+        <div className="sw-status"><span>{message}</span><span>DMX VALUES 0–255 <b>·</b> GRAND MASTER IN TOP BAR</span></div>
+      </main>
+      <aside className="sw-inspector">
+        <div className="sw-section-head"><div><small>SCENE EDITOR</small><strong>STORE SCOPE</strong></div><Copy size={14}/></div>
+        <div className="sw-inspector-block"><span>SELECTED FIXTURES</span><strong>{selected.length} / {fixtures.length}</strong><small>{selected.length ? selected.map(f => f.name).join(" · ") : "No fixture selected"}</small></div>
+        <div className="sw-inspector-block"><span>SCENE RECALL TIME</span><strong>{fadeSeconds.toFixed(1)} <small>SECONDS</small></strong><input type="range" min="0" max="15" step="0.5" value={Math.min(fadeSeconds,15)} onChange={e => onFadeChange(Number(e.target.value))}/></div>
+        <div className="sw-inspector-block"><span>ACTIVE LOOK</span><strong>{scenes.find(s => s.id === activeScene)?.name ?? "LIVE PROGRAMMER"}</strong><small>Store the current output as a new scene, then recall it from the pool.</small></div>
+        <div className="sw-quick-actions"><button onClick={() => onSelectionChange(fixtures.filter(f => f.channels.some(c => c.attribute === "dimmer" || c.attribute === "intensity")).map(f => f.id))}>DIMMERS</button><button onClick={() => onSelectionChange(fixtures.filter(f => f.channels.some(c => ["red","green","blue","white"].includes(c.attribute))).map(f => f.id))}>COLOR FIXTURES</button><button onClick={() => onSelectionChange([])}>DESELECT ALL</button></div>
+        <div className="sw-inspector-note">SCENE DATA IS CAPTURED FROM THE LIVE PROGRAMMER AT STORE TIME.</div>
+      </aside>
+    </div>
+  </section>;
+}
