@@ -67,6 +67,7 @@ export function PresetsPanel({ fixtures, selectedIds, onApplied }: Props) {
     if (!selectedPreset || !selectedIds.length) return;
     setBusy(true);
     try {
+      await api.clearProgrammer();
       await api.applyPreset(selectedPreset.id, selectedIds);
       setFeedback(`APPLIED · ${selectedPreset.name.toUpperCase()} · ${selectedIds.length} TARGETS`);
       onApplied();
