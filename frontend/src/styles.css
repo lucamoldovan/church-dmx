@@ -472,7 +472,7 @@ button:disabled{cursor:not-allowed;opacity:.42}
 .console-content .panel{min-width:0}
 .console-content .panel-header{align-items:center}
 @media(max-width:1050px){
- .console-content.console-view-live,.console-content.console-view-desk,.console-content.console-view-patch,,.console-content.console-view-programmer,.console-content.console-view-cues,.console-content.console-view-looks,.console-content.console-view-effects,.console-content.console-view-dmx{grid-template-columns:minmax(0,1fr)}
+ .console-content.console-view-live,.console-content.console-view-desk,.console-content.console-view-patch,.console-content.console-view-programmer,.console-content.console-view-cues,.console-content.console-view-looks,.console-content.console-view-effects,.console-content.console-view-dmx{grid-template-columns:minmax(0,1fr)}
  .console-content.console-view-live>#sequences-panel,.console-content.console-view-live>#scenes-panel,.console-content.console-view-groups>#groups-panel{grid-column:1}
  .console-nav-rail{width:60px;flex-basis:60px}
 }
