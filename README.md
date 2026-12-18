@@ -2,6 +2,11 @@
 
 KAVORA is a local-first DMX lighting console project for live production. Its operator interface takes inspiration from the dense, hands-on workflows of grandMA3, Daslight 5 and QLC+, while keeping its own name and visual identity.
 
+## Product and development references
+
+- [Daslight 5 functional reference](docs/reference/DASLIGHT-5-FUNCTIONAL-REFERENCE.md) — feature inventory, workspace behavior, scene/effect models, Super Scenes, mappings, Touch, tools and UI interaction requirements.
+- [Daslight parity implementation plan](docs/roadmap/DASLIGHT-PARITY-IMPLEMENTATION-PLAN.md) — KAVORA-specific UI specification, existing architecture constraints, staged roadmap and acceptance tests.
+
 > **Hardware status:** KAVORA currently outputs to a simulator only. It does not transmit DMX over USB, Art-Net or sACN. Do not connect real fixtures expecting a signal.
 
 ## Console workspaces
