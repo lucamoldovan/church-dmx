@@ -496,6 +496,13 @@ pub async fn load_scene(pool: &SqlitePool, id: &str) -> anyhow::Result<Option<Sc
     }).transpose()
 }
 
+pub async fn update_scene(pool: &SqlitePool, scene: &SceneRecord) -> anyhow::Result<bool> {
+    let result = sqlx::query("UPDATE scenes SET name=?,values_json=? WHERE id=?")
+        .bind(&scene.name).bind(serde_json::to_string(&scene.values)?).bind(&scene.id)
+        .execute(pool).await?;
+    Ok(result.rows_affected() > 0)
+}
+
 pub async fn delete_scene(pool: &SqlitePool, id: &str) -> anyhow::Result<bool> {
     let result = sqlx::query("DELETE FROM scenes WHERE id=?").bind(id).execute(pool).await?;
     Ok(result.rows_affected() > 0)
@@ -911,6 +918,44 @@ mod tests {
         assert!(delete_sequence(&pool, "sunday").await.unwrap());
         assert!(load_sequence(&pool, "sunday").await.unwrap().is_none());
         assert!(load_cues(&pool, "sunday").await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn scene_editor_updates_name_and_live_values_without_changing_scene_identity() {
+        let pool = test_pool().await;
+        initialize(&pool).await.unwrap();
+        let original = SceneRecord {
+            id: "scene-edit".into(),
+            name: "Old look".into(),
+            created_at: "2026-12-15T07:00:00Z".into(),
+            values: std::collections::HashMap::from([
+                ("front".into(), vec![10, 20]),
+                ("side".into(), vec![30, 40]),
+            ]),
+        };
+        insert_scene(&pool, &original).await.unwrap();
+
+        let updated = SceneRecord {
+            id: original.id.clone(),
+            name: "Sunday welcome".into(),
+            created_at: original.created_at.clone(),
+            values: std::collections::HashMap::from([
+                ("front".into(), vec![180, 90]),
+                ("side".into(), vec![30, 40]),
+            ]),
+        };
+        assert!(update_scene(&pool, &updated).await.unwrap());
+        assert!(!update_scene(&pool, &SceneRecord {
+            id: "missing-scene".into(),
+            ..updated.clone()
+        }).await.unwrap());
+
+        let loaded = load_scene(&pool, "scene-edit").await.unwrap().unwrap();
+        assert_eq!(loaded.id, "scene-edit");
+        assert_eq!(loaded.name, "Sunday welcome");
+        assert_eq!(loaded.created_at, original.created_at);
+        assert_eq!(loaded.values["front"], vec![180, 90]);
+        assert_eq!(loaded.values["side"], vec![30, 40]);
     }
 
     #[tokio::test]

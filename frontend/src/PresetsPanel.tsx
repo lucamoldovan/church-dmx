@@ -17,13 +17,21 @@ export function PresetsPanel({ fixtures, selectedIds, onApplied }: Props) {
   const [family, setFamily] = useState<PresetFamily>("color");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("PRESET POOL READY");
+  const [search, setSearch] = useState("");
   const selectedFixtures = useMemo(() => fixtures.filter(fixture => selectedIds.includes(fixture.id)), [fixtures, selectedIds]);
   const selectedPreset = presets.find(preset => preset.id === selectedPresetId) ?? null;
+  const visiblePresets = useMemo(() => presets.filter(preset => preset.name.toLowerCase().includes(search.toLowerCase()) || preset.family.includes(search.toLowerCase())), [presets, search]);
 
-  async function refresh() {
+  async function refresh(preferredId?: string) {
     const next = await api.presets();
+    const selected = next.find(preset => preset.id === preferredId)
+      ?? next.find(preset => preset.id === selectedPresetId)
+      ?? next[0]
+      ?? null;
     setPresets(next);
-    setSelectedPresetId(current => next.some(preset => preset.id === current) ? current : (next[0]?.id ?? ""));
+    setSelectedPresetId(selected?.id ?? "");
+    setName(selected?.name ?? "");
+    setFamily(selected?.family ?? "color");
   }
   useEffect(() => { void refresh().catch(error => setFeedback(error instanceof Error ? error.message : "PRESET LOAD FAILED")); }, []);
 
@@ -49,8 +57,7 @@ export function PresetsPanel({ fixtures, selectedIds, onApplied }: Props) {
       if (!Object.keys(values).length) throw new Error("Selected fixtures do not expose attributes in this preset family.");
       const input = { name: name.trim(), family, values };
       const saved = overwrite && selectedPreset ? await api.updatePreset(selectedPreset.id, input) : await api.createPreset(input);
-      await refresh();
-      setSelectedPresetId(saved.id);
+      await refresh(saved.id);
       setFeedback(`${overwrite ? "UPDATED" : "STORED"} · ${saved.name.toUpperCase()} · ${Object.keys(values).length} FIXTURES`);
     } catch (error) { setFeedback(error instanceof Error ? error.message : "PRESET STORE FAILED"); }
     finally { setBusy(false); }
@@ -60,6 +67,7 @@ export function PresetsPanel({ fixtures, selectedIds, onApplied }: Props) {
     if (!selectedPreset || !selectedIds.length) return;
     setBusy(true);
     try {
+      await api.clearProgrammer();
       await api.applyPreset(selectedPreset.id, selectedIds);
       setFeedback(`APPLIED · ${selectedPreset.name.toUpperCase()} · ${selectedIds.length} TARGETS`);
       onApplied();
@@ -82,12 +90,13 @@ export function PresetsPanel({ fixtures, selectedIds, onApplied }: Props) {
     </div>
     <div className="preset-workbench">
       <div className="preset-pool">
-        <div className="preset-pool-heading"><strong>PRESET POOL</strong><small>SELECT TO EDIT OR APPLY</small></div>
-        {presets.length ? presets.map((preset, index) => <button key={preset.id}
+        <div className="preset-pool-heading"><strong>PRESET POOL</strong><small>{presets.length} SAVED</small></div>
+        <input className="preset-search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search presets…"/>
+        {visiblePresets.length ? visiblePresets.map((preset, index) => <button key={preset.id}
           className={selectedPresetId === preset.id ? "preset-slot active" : "preset-slot"}
           onClick={() => { setSelectedPresetId(preset.id); setName(preset.name); setFamily(preset.family); }}>
           <span>{String(index + 1).padStart(2, "0")}</span><strong>{preset.name}</strong><small>{preset.family.toUpperCase()}</small>
-        </button>) : <div className="preset-empty">NO PRESETS STORED</div>}
+        </button>) : <div className="preset-empty">{presets.length ? "NO MATCHING PRESETS" : "NO PRESETS STORED"}</div>}
       </div>
       <div className="preset-editor">
         <div className="preset-editor-head"><div><strong>{selectedPreset ? selectedPreset.name : "NEW PRESET"}</strong><small>{selectedPreset ? `UPDATED ${new Date(selectedPreset.updated_at).toLocaleString()}` : "CAPTURE SELECTED FIXTURE VALUES"}</small></div><span>{selectedFixtures.length} SELECTED FIXTURES</span></div>

@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, AlertTriangle, CircleHelp, Download, Lightbulb, Plus,
   Power, Radio, Save, SlidersHorizontal, Trash2, Upload, Zap, X, Pencil
 } from "lucide-react";
 import { api } from "./api";
-import { SelectionGrid } from "./SelectionGrid";
 import { ProgrammerPanel } from "./ProgrammerPanel";
 import { PlaybackDock } from "./PlaybackDock";
 import { PresetsPanel } from "./PresetsPanel";
 import { SimpleDesk } from "./SimpleDesk";
+import { SceneWorkbench } from "./SceneWorkbench";
 import { ConsoleNavigation, ConsoleTopBar, type ConsoleDestination } from "./ConsoleNavigation";
 import type { CueSequenceDocument, CueSequenceSummary, EffectSummary, EffectWaveform, EngineStatus, Fixture, FixtureChannel, FixtureGroup, Scene, SequencePlaybackState, ShowFile, UniverseSnapshot } from "./types";
 
@@ -104,6 +104,10 @@ function App() {
   const [selectedSequenceId, setSelectedSequenceId] = useState("");
   const [sequenceDocument, setSequenceDocument] = useState<CueSequenceDocument | null>(null);
   const [sequencePlayback, setSequencePlayback] = useState<SequencePlaybackState | null>(null);
+  const [sequenceLevel, setSequenceLevel] = useState(100);
+  const [sequenceLevels, setSequenceLevels] = useState<Record<string, number>>({});
+  const [sequenceFlash, setSequenceFlash] = useState(false);
+  const flashSequenceIdRef = useRef("");
   const [cueName, setCueName] = useState("");
   const [editingCueId, setEditingCueId] = useState("");
   const [editingCueName, setEditingCueName] = useState("");
@@ -273,7 +277,7 @@ function App() {
       const scene = scenes.find(item => item.name.toLowerCase() === argument.toLowerCase())
         ?? scenes.find(item => item.name.toLowerCase().includes(argument.toLowerCase()));
       if (!scene) { setCommandFeedback(`NOT FOUND · No scene matches "${argument}".`); return; }
-      await run(() => api.recallScene(scene.id, fade));
+      await run(async () => { await api.clearProgrammer(); await api.recallScene(scene.id, fade); });
       setCommandFeedback(`OK · RECALLING SCENE ${scene.name}`);
       return;
     }
@@ -330,9 +334,9 @@ function App() {
     catch (e) { setError(e instanceof Error ? e.message : "Could not update channel."); void refresh(); }
   }
 
-  async function recordScene() {
-    if (!sceneName.trim()) return;
-    await run(async () => { await api.recordScene(sceneName.trim(), selectedIds); setSceneName(""); });
+  async function recordScene(name = sceneName) {
+    if (!name.trim()) return;
+    await run(async () => { await api.recordScene(name.trim(), selectedIds); setSceneName(""); });
   }
 
   async function exportShowFile() {
@@ -430,6 +434,12 @@ function App() {
   async function transportSequence(action: "go" | "back" | "pause" | "resume" | "stop") {
     if (!selectedSequenceId) return;
     await run(async () => {
+      if (action === "go" || action === "back") await api.clearProgrammer();
+      if (action === "stop" && flashSequenceIdRef.current === selectedSequenceId) {
+        await api.setSequenceFlash(selectedSequenceId, false);
+        flashSequenceIdRef.current = "";
+        setSequenceFlash(false);
+      }
       const playback = await api.sequenceTransport(selectedSequenceId, action);
       setSequencePlayback(playback);
       const document = await api.sequence(selectedSequenceId);
@@ -437,6 +447,63 @@ function App() {
       setSequencePlayback(document.playback ?? playback);
     });
   }
+
+  useEffect(() => {
+    setSequenceLevel(sequenceLevels[selectedSequenceId] ?? 100);
+  }, [selectedSequenceId, sequenceLevels]);
+
+  async function applySequenceLevel(value: number) {
+    setSequenceLevel(value);
+    if (!selectedSequenceId) return;
+    try {
+      await api.setSequenceLevel(selectedSequenceId, value / 100);
+      setSequenceLevels(current => ({ ...current, [selectedSequenceId]: value }));
+    } catch (e) {
+      setSequenceLevel(sequenceLevels[selectedSequenceId] ?? 100);
+      setError(e instanceof Error ? e.message : "Sequence level update failed.");
+    }
+  }
+
+  async function setFlash(enabled: boolean) {
+    const targetId = enabled ? selectedSequenceId : (flashSequenceIdRef.current || selectedSequenceId);
+    if (!targetId) return;
+    if (enabled && flashSequenceIdRef.current && flashSequenceIdRef.current !== targetId) {
+      setError("The previous sequence FLASH is still releasing. Wait for its release confirmation before flashing another sequence.");
+      return;
+    }
+    if (enabled && flashSequenceIdRef.current === targetId) return;
+    if (!enabled && !flashSequenceIdRef.current) return;
+    if (enabled) flashSequenceIdRef.current = targetId;
+    setSequenceFlash(enabled);
+    try {
+      await api.setSequenceFlash(targetId, enabled);
+      if (!enabled && flashSequenceIdRef.current === targetId) flashSequenceIdRef.current = "";
+    } catch (e) {
+      if (enabled) {
+        if (flashSequenceIdRef.current === targetId) flashSequenceIdRef.current = "";
+        setSequenceFlash(false);
+      } else {
+        // Keep the owner ID so the operator can retry release; never pretend
+        // a failed network request actually extinguished the flash layer.
+        flashSequenceIdRef.current = targetId;
+        setSequenceFlash(true);
+      }
+      setError(e instanceof Error ? e.message : "Sequence flash failed.");
+    }
+  }
+
+  useEffect(() => {
+    const activeFlashSequence = flashSequenceIdRef.current;
+    if (!activeFlashSequence || activeFlashSequence === selectedSequenceId) return;
+    void api.setSequenceFlash(activeFlashSequence, false).then(() => {
+      if (flashSequenceIdRef.current === activeFlashSequence) flashSequenceIdRef.current = "";
+      setSequenceFlash(false);
+    }).catch(error => {
+      flashSequenceIdRef.current = activeFlashSequence;
+      setSequenceFlash(true);
+      setError(error instanceof Error ? error.message : "Could not release sequence flash. Retry releasing FLASH.");
+    });
+  }, [selectedSequenceId]);
 
   async function createGroup() {
     if (!groupName.trim() || groupFixtureIds.length === 0) return;
@@ -517,8 +584,8 @@ function App() {
       }}/>
       <section className="workspace console-workspace">
         <ConsoleTopBar
-          title={({ live: "Live", desk: "Simple Desk", patch: "Patch", grid: "Fixture Grid", programmer: "Programmer", cues: "Sequences", looks: "Scenes", effects: "Effects", dmx: "DMX Output", presets: "Presets" } as const)[activeDestination]}
-          subtitle={({ live: "PLAYBACK / BUSKING", desk: "DIRECT CHANNEL CONTROL", patch: "FIXTURE PATCH / PROFILE MANAGEMENT", grid: "FIXTURE SELECTION / SPATIAL LAYOUT", programmer: "ATTRIBUTE PROGRAMMING", cues: "CUE STACKS / TRACKED PLAYBACK", looks: "SCENES / LOOKS", effects: "LIVE EFFECTS / PHASERS", dmx: "UNIVERSE MONITORING", presets: "ATTRIBUTE PALETTES / PRESET POOL" } as const)[activeDestination]}
+          title={({ live: "Live", desk: "Faders", patch: "Patch", programmer: "Programmer", cues: "Sequences", looks: "Scenes", groups: "Groups", effects: "Effects", dmx: "DMX Output", presets: "Presets" } as const)[activeDestination]}
+          subtitle={({ live: "PLAYBACK / BUSKING", desk: "DIRECT CHANNEL CONTROL", patch: "FIXTURE PATCH / PROFILE MANAGEMENT", programmer: "FIXTURE CONTROLS", cues: "CUE STACKS / TRACKED PLAYBACK", looks: "SCENES / LOOKS", groups: "FIXTURE GROUPS", effects: "LIVE EFFECTS", dmx: "UNIVERSE MONITORING", presets: "PRESETS / PALETTES" } as const)[activeDestination]}
           online={!!status}
           transport={status?.transport ?? "offline"}
           master={master}
@@ -530,6 +597,13 @@ function App() {
         {error && <div className="error-banner"><AlertTriangle size={17}/><span>{error}</span><button onClick={() => setError("")}>Dismiss</button></div>}
 
         <div className={`content console-content console-view-${activeDestination}`}>
+          <SceneWorkbench
+            fixtures={fixtures} scenes={scenes} groups={groups} selectedIds={selectedIds}
+            onSelectionChange={ids => { setSelectedIds(ids); if (ids[0]) setSelectedId(ids[0]); }}
+            onRefresh={() => void refresh()} fadeSeconds={fade} onFadeChange={setFade}
+            busy={busy} onRecord={name => void recordScene(name)}
+            onDelete={scene => { if (window.confirm(`Delete scene ${scene.name}?`)) void run(() => api.deleteScene(scene.id)); }}
+          />
           <>
             <section className="hero-panel">
             <div className="hero-copy"><div className="eyebrow">OUTPUT STATUS</div><h2>{status ? "Your lighting engine is ready." : "Waiting for lighting engine"}</h2><p>{status ? "Patch fixtures, control channels, record lighting looks and recall scenes." : "Start the Rust backend to connect this control surface."}</p></div>
@@ -564,7 +638,6 @@ function App() {
           </section>
 
           <SimpleDesk fixtures={fixtures} universes={universes} scenes={scenes} groups={groups} selectedIds={selectedIds} onSelectionChange={ids => { setSelectedIds(ids); if (ids[0]) setSelectedId(ids[0]); }} onRefresh={() => void refresh()} fadeSeconds={fade} onFadeChange={setFade} blackout={!!status?.blackout} onBlackout={() => { if (status) void run(() => api.blackout(!status.blackout)); }}/>
-          <div id="selection-grid-panel"><SelectionGrid fixtures={fixtures} selectedIds={selectedIds} onSelectionChange={ids => { setSelectedIds(ids); if (ids[0]) setSelectedId(ids[0]); }}/></div>
           <div id="programmer-panel"><ProgrammerPanel fixtures={fixtures} selectedIds={selectedIds}/></div>
           <PresetsPanel fixtures={fixtures} selectedIds={selectedIds} onApplied={() => void refresh()}/>
 
@@ -623,6 +696,22 @@ function App() {
                   : <button className="secondary-button" disabled={busy || !sequencePlayback?.current_cue_number} onClick={() => void transportSequence("pause")}>Pause</button>}
                 <button className="secondary-button" disabled={busy || !sequencePlayback?.current_cue_number} onClick={() => void transportSequence("stop")}>Stop</button>
               </div>
+              <div className="sequence-executor">
+                <label><span>SEQUENCE LEVEL</span><strong>{sequenceLevel}%</strong>
+                  <input aria-label="Sequence playback level" type="range" min="0" max="100" value={sequenceLevel}
+                    onChange={event => setSequenceLevel(Number(event.target.value))}
+                    onPointerUp={event => void applySequenceLevel(Number(event.currentTarget.value))}
+                    onKeyUp={event => void applySequenceLevel(Number(event.currentTarget.value))}/>
+                </label>
+                <button className={sequenceFlash ? "sequence-flash active" : "sequence-flash"}
+                  disabled={busy || !sequencePlayback?.current_cue_number}
+                  onPointerDown={() => void setFlash(true)} onPointerUp={() => void setFlash(false)}
+                  onPointerLeave={() => void setFlash(false)} onPointerCancel={() => void setFlash(false)}
+                  onKeyDown={event => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); void setFlash(true); } }}
+                  onKeyUp={event => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); void setFlash(false); } }}>
+                  FLASH
+                </button>
+              </div>
               <div className="record-row cue-record-row">
                 <input value={cueName} onChange={e => setCueName(e.target.value)} placeholder="Cue name (e.g. Worship intro)…" maxLength={64}/>
                 <label className="cue-timing-input">FADE <input aria-label="Cue fade seconds" type="number" min="0" max="60" step="0.1" value={cueFade} onChange={e => setCueFade(Math.max(0, Math.min(60, Number(e.target.value))))}/> s</label>
@@ -652,12 +741,12 @@ function App() {
 
           <section className="panel" id="scenes-panel">
             <div className="panel-header"><div><span className="eyebrow">RECALLABLE LOOKS</span><h3>Scenes / playback</h3></div><div className="fade-control"><label htmlFor="fade">Fade</label><input id="fade" type="number" min="0" max="60" step="0.5" value={fade} onChange={e => setFade(Math.max(0, Math.min(60, Number(e.target.value))))}/><span>sec</span></div></div>
-            <div className="record-row"><input value={sceneName} onChange={e => setSceneName(e.target.value)} placeholder="Name this lighting look…" maxLength={64}/><button className="primary-button" disabled={busy || !sceneName.trim() || fixtures.length === 0} onClick={() => void recordScene()}><Save size={16}/> Store scene</button></div><div className="programmer-footnote">{selectedIds.length ? `STORE SCOPE · ${selectedIds.length} SELECTED FIXTURES` : "STORE SCOPE · ALL PATCHED FIXTURES (select fixtures in the grid to limit the scope)"}</div>
-            {scenes.length === 0 ? <div className="empty-state compact">No scenes recorded. Set your fixture values and save your first look.</div> : <div className="scene-grid">{scenes.map(scene => <div className="scene-card" key={scene.id}><div className="scene-symbol"><Zap size={18}/></div><div className="scene-info"><strong>{scene.name}</strong><small>{new Date(scene.created_at).toLocaleString()}</small></div><button className="recall-button" disabled={busy} onClick={() => void run(() => api.recallScene(scene.id, fade))}>GO <span>→</span></button><button className="icon-button danger" title="Delete scene" onClick={() => { if (window.confirm(`Delete scene ${scene.name}?`)) void run(() => api.deleteScene(scene.id)); }}><Trash2 size={14}/></button></div>)}</div>}
+            <div className="record-row"><input value={sceneName} onChange={e => setSceneName(e.target.value)} placeholder="Name this lighting look…" maxLength={64}/><button className="primary-button" disabled={busy || !sceneName.trim() || fixtures.length === 0} onClick={() => void recordScene()}><Save size={16}/> Store scene</button></div><div className="programmer-footnote">{selectedIds.length ? `STORE SCOPE · ${selectedIds.length} SELECTED FIXTURES` : "STORE SCOPE · ALL PATCHED FIXTURES (select fixtures in Patch or Groups to limit the scope)"}</div>
+            {scenes.length === 0 ? <div className="empty-state compact">No scenes recorded. Set your fixture values and save your first look.</div> : <div className="scene-grid">{scenes.map(scene => <div className="scene-card" key={scene.id}><div className="scene-symbol"><Zap size={18}/></div><div className="scene-info"><strong>{scene.name}</strong><small>{new Date(scene.created_at).toLocaleString()}</small></div><button className="recall-button" disabled={busy} onClick={() => void run(async () => { await api.clearProgrammer(); await api.recallScene(scene.id, fade); })}>GO <span>→</span></button><button className="icon-button danger" title="Delete scene" onClick={() => { if (window.confirm(`Delete scene ${scene.name}?`)) void run(() => api.deleteScene(scene.id)); }}><Trash2 size={14}/></button></div>)}</div>}
           </section>
           <section className="panel" id="groups-panel">
             <div className="panel-header"><div><span className="eyebrow">FIXTURE SELECTION</span><h3>Groups</h3></div><span className="eyebrow">{groups.length} SAVED</span></div>
-            <div className="record-row"><input value={groupName} onChange={e => setGroupName(e.target.value)} placeholder="New group name…" maxLength={64}/><button className="secondary-button" disabled={!selectedIds.length} onClick={() => setGroupFixtureIds(selectedIds)}>USE GRID SELECTION</button><button className="primary-button" disabled={busy || !groupName.trim() || groupFixtureIds.length === 0} onClick={() => void createGroup()}><Plus size={15}/> Save group</button></div>
+            <div className="record-row"><input value={groupName} onChange={e => setGroupName(e.target.value)} placeholder="New group name…" maxLength={64}/><button className="secondary-button" disabled={!selectedIds.length} onClick={() => setGroupFixtureIds(selectedIds)}>USE CURRENT SELECTION</button><button className="primary-button" disabled={busy || !groupName.trim() || groupFixtureIds.length === 0} onClick={() => void createGroup()}><Plus size={15}/> Save group</button></div>
             <div className="group-pick-list">{fixtures.map(fixture => <label key={fixture.id} className="group-pick"><input type="checkbox" checked={groupFixtureIds.includes(fixture.id)} onChange={e => setGroupFixtureIds(current => e.target.checked ? [...current, fixture.id] : current.filter(id => id !== fixture.id))}/><span>{fixture.name}</span><small>U{fixture.universe} · {fixture.channels.length} ch</small></label>)}</div>
             {groups.length > 0 && <div className="scene-grid">{groups.map(group => <div className="scene-card" key={group.id}><div className="scene-symbol"><Lightbulb size={18}/></div><div className="scene-info"><strong>{group.name}</strong><small>{group.fixture_ids.length} fixtures</small></div><button className="recall-button" onClick={() => { setSelectedIds(group.fixture_ids); setSelectedId(group.fixture_ids[0] ?? ""); }}>SELECT</button><button className="icon-button danger" title="Delete group" onClick={() => { if (window.confirm(`Delete group ${group.name}?`)) void run(() => api.deleteGroup(group.id)); }}><Trash2 size={14}/></button></div>)}</div>}
           </section>
