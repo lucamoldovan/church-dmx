@@ -191,3 +191,33 @@ button:focus-visible,input:focus-visible,select:focus-visible {
   .playback-dock { padding:8px; }
   .playback-executors { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+/* Final pass: override legacy prototype accents and keep the palette neutral. */
+:root{--accent:#dfb34e;--blue:#79b8df;--green:#70c58b;--red:#df7069}
+.console-content .primary-button{background:#dfb34e!important;border-color:#efc76a!important;color:#17150f!important}
+.console-content .primary-button:hover{background:#f0c969!important}
+.console-content .tab.active,.console-content .sequence-tab.active{background:#302a1e!important;border-color:#6b5934!important;color:#f0d99c!important}
+.console-content .fixture-item.selected{background:#302a1e!important;border-color:#65532f!important}
+.console-content .fixture-avatar,.console-content .scene-symbol{background:#302a1e!important;color:#dfbd68!important}
+.console-content input[type=range],.console-content .channel-control input{accent-color:#dfb34e!important}
+.console-content .preset-slot.active{background:#302a1e!important;box-shadow:inset 3px 0 #dfb34e!important}
+.console-content .scene-card .recall-button{background:#29392e!important;border-color:#52765d!important;color:#b1dfbd!important}
+.console-content .scene-workbench{border-radius:6px!important;background:#171c20!important;border-color:#3a4248!important;box-shadow:none!important}
+.scene-workbench{--sw-bg:#171c20!important;--sw-panel:#1d2328!important;--sw-line:#3a4248!important;--sw-muted:#929da4!important;--sw-text:#e7ebed!important;--sw-accent:#dfb34e!important}
+.sw-toolbar,.sw-section-head{background:#1d2327!important;border-color:#3a4248!important}
+.sw-mark{border-color:#8b7440!important;color:#e5c46e!important}
+.sw-record button{background:#514326!important;border-color:#a88b4d!important;color:#f3dfaa!important}
+.sw-scene{background:#22282c!important;border-color:#3a4248!important}
+.sw-scene.active{background:#302a1e!important;border-color:#806a3a!important;box-shadow:inset 2px 0 #dfb34e!important}
+.sw-scene-go{background:#29392e!important;border-color:#52765d!important;color:#b1dfbd!important}
+.sw-fixture-tabs button.selected{background:#302a1e!important;border-color:#806a3a!important;color:#f1dfb1!important}
+.sw-fixture-tabs button.selected i{background:#dfb34e!important;box-shadow:0 0 6px #dfb34e!important}
+.sw-fader-value{color:#e5c46e!important}
+.sw-fader-track input{accent-color:#c5a354!important}
+.sw-fader-track.red input{accent-color:#d45e5e!important}
+.sw-fader-track.green input{accent-color:#65b77c!important}
+.sw-fader-track.blue input{accent-color:#6498db!important}
+.sw-inspector-block>strong{color:#e5c46e!important}
+.sw-inspector-block input[type=range]{accent-color:#dfb34e!important}
+.sw-quick-actions button:hover,.sw-editor-tools button:hover{border-color:#a88b4d!important}
+@media(max-width:700px){.console-content.console-view-live{grid-template-columns:minmax(0,1fr)}}
